@@ -1,0 +1,55 @@
+{
+  "status": "CPU_METADATA_ONLY_PASS",
+  "execution_date": "2026-11-30",
+  "scope": "original trusted local metadata and BLIP training-only caption metadata, no JPEG bytes or model weights or official test tensors",
+  "input_sha256": {
+    "image_metadata.npy": "681a75633c59a356a66ca19a277429c1d48a00a98405ff96e53ee0b9f00b397c",
+    "captions_blip_large.json": "67db4197c2aa0f75a21261fa97fd97d9cde35648b4d191a4e3ff723cffd94014"
+  },
+  "checks": {
+    "training_rows": 16540,
+    "training_concepts": 1654,
+    "images_per_concept": 10,
+    "unique_image_pairs": 16540,
+    "training_concepts_lexicographic_sorted": true,
+    "training_image_filenames_sorted_within_concept": true,
+    "unsafe_training_concept_components": 0,
+    "unsafe_training_filename_components": 0,
+    "BLIP_training_captions": 16540,
+    "unique_BLIP_training_caption_strings": 15676,
+    "fit_rows": 14886,
+    "development_rows": 1654,
+    "unique_caption_strings_in_fit_and_dev": 144,
+    "development_rows_with_duplicate_fit_caption": 147
+  },
+  "first_rows": [
+    {
+      "row": 0,
+      "concept": "00001_aardvark",
+      "file": "aardvark_01b.jpg"
+    },
+    {
+      "row": 1,
+      "concept": "00001_aardvark",
+      "file": "aardvark_02s.jpg"
+    },
+    {
+      "row": 2,
+      "concept": "00001_aardvark",
+      "file": "aardvark_03s.jpg"
+    },
+    {
+      "row": 3,
+      "concept": "00001_aardvark",
+      "file": "aardvark_04s.jpg"
+    }
+  ],
+  "source_directory_located_on_google_drive": true,
+  "actual_four_original_jpegs_opened": false,
+  "pinned_openclip_weights_verified": false,
+  "new_keyed_feature_shard_emitted": false,
+  "new_nine_mock_tests_executed": false,
+  "GPU_used": false,
+  "official_test_tensor_opened": false,
+  "limitations": "Metadata consistency verifies original intended source order only; it does not establish historical cached EEG-InternViT-BLIP tensor row identity. No patch/text extraction has been performed."
+}
