@@ -21,6 +21,37 @@ TRUSTED = {
 }
 
 
+def find_verified_cached_blob(cache: Path) -> Path:
+    """Find real HF blob *recursively*, never the Drive-saved symlink text.
+
+    HF large-file blob names are full SHA-256 ETags. Matching filename is not
+    sufficient: compute the actual byte digest before loading a checkpoint.
+    """
+    expected = "4bf58da5aef166635862f87a1d2bbacd26b7add3448f773610d166b83b879101"
+    cache_root = cache.resolve(strict=True)
+    candidates = [
+        p for p in cache_root.rglob(expected)
+        if p.is_file() and not p.is_symlink()
+        and p.resolve().is_relative_to(cache_root)
+        and p.stat().st_size > 500_000_000
+    ]
+    if len(candidates) != 1:
+        raise FileNotFoundError(
+            "Expected exactly one >500MB HF SHA-named blob within cached "
+            "models--timm--vit_base_patch32_clip_224.openai; found "
+            + str(len(candidates)) + ". No download attempted."
+        )
+    blob = candidates[0]
+    # Check source repository identity as well as the blob's full digest.
+    if "models--timm--vit_base_patch32_clip_224.openai" not in blob.parts:
+        raise ValueError("Cached blob is not from the pinned timm OpenAI CLIP repository")
+    if blob.parent.name != expected[:2] or blob.parent.parent.name != "blobs":
+        raise ValueError("Unrecognized Hugging Face cache layout")
+    if sha256_file(blob) != expected:
+        raise ValueError("HF checkpoint bytes do not match their SHA256 blob name")
+    return blob
+
+
 def run(drive_root: Path, allow_checkpoint_download: bool, reuse_cached_hf: bool = False) -> dict:
     root = drive_root.resolve()
     meta = root / "THINGS-EEG2/images_set/image_metadata.npy"
@@ -51,18 +82,14 @@ def run(drive_root: Path, allow_checkpoint_download: bool, reuse_cached_hf: bool
         # Drive mount stores an HF symlink as a *plain text pointer*.
         # open_clip_model.safetensors is NOT the checkpoint: use its real blob.
         # This is the public OpenAI CLIP B/32 conversion from timm; the
-        # expected complete-file SHA256 is published with the HF artifact.
+        # expected SHA256 is the 64-character HF blob ETag.
         import open_clip
         from safetensors.torch import load_file
         from phase1.keyed_clip_cache import extract_with_encoder, store_shard
         cache = root / "eeg_results/cache/openclip_openai_b32_weights"
-        blob = cache / "4bf58da5aef166635862f87a1d2bbacd26b7add3448f773610d166b83b879101"
-        expected = "e6d1bd7789aa45192b3bf90570a789b478bae1b74ebcce7eddd908e83a2b7c31"
-        if not blob.is_file() or blob.stat().st_size < 500_000_000:
-            raise FileNotFoundError("Existing complete safetensors blob not found; no download")
-        actual = sha256_file(blob)
-        if actual != expected:
-            raise ValueError("Existing safetensors blob SHA-256 mismatches published artifact")
+        blob = find_verified_cached_blob(cache)
+        expected = "4bf58da5aef166635862f87a1d2bbacd26b7add3448f773610d166b83b879101"
+        actual = expected  # Full SHA256 already computed by find_verified_cached_blob().
         if importlib.metadata.version("open_clip_torch") != "3.3.0":
             raise ValueError("Requires pinned open_clip_torch==3.3.0")
         cfg = open_clip.get_pretrained_cfg("ViT-B-32", "openai")
