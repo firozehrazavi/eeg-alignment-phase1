@@ -239,6 +239,40 @@ def read_shard(manifest_file: Path) -> tuple[dict, dict]:
     return manifest, tensors
 
 
+
+def load_verified_openai_b32(weights: Path):
+    """Load only SHA-pinned official OpenAI TorchScript, never HF safetensors.
+
+    Official OpenAI .pt is a TorchScript archive. Importing it with
+    safetensors.load_file or implicit HF fallback is incorrect. Use the exact
+    OpenCLIP QuickGELU architecture and a strict state-dict load.
+    """
+    import open_clip
+    path = Path(weights)
+    cfg = open_clip.get_pretrained_cfg("ViT-B-32", "openai")
+    url = cfg.get("url", "")
+    expected_sha = url.rstrip("/").split("/")[-2]
+    if (not url.startswith("https://openaipublic.azureedge.net/clip/models/") or
+            len(expected_sha) != 64 or
+            path.name != "ViT-B-32.pt" or
+            not path.is_file() or sha256_file(path) != expected_sha):
+        raise ValueError("Official OpenAI ViT-B-32.pt SHA-256 verification failed")
+    model, _, preprocess = open_clip.create_model_and_transforms(
+        "ViT-B-32-quickgelu", pretrained=None, device="cpu",
+        image_mean=cfg["mean"], image_std=cfg["std"],
+        image_interpolation=cfg["interpolation"])
+    loaded = torch.jit.load(str(path), map_location="cpu")
+    state = loaded.state_dict()
+    # Original OpenAI JIT archive may carry integer metadata buffers not
+    # part of the OpenCLIP module's learnable state.
+    for key in ("input_resolution", "context_length", "vocab_size"):
+        state.pop(key, None)
+    model.load_state_dict(state, strict=True)
+    del loaded, state
+    model.eval()
+    return model, preprocess
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("metadata", "captions", "training-images", "weights", "output"):
@@ -277,8 +311,7 @@ def main() -> None:
     import open_clip
     if importlib.metadata.version("open_clip_torch") != "3.3.0":
         raise ValueError("OpenCLIP version mismatch; expected open_clip_torch==3.3.0")
-    model, _, preprocess = open_clip.create_model_and_transforms(
-        "ViT-B-32", pretrained=str(args.weights))
+    model, preprocess = load_verified_openai_b32(args.weights)
     model = model.to(args.device).eval()
     for param in model.parameters():
         param.requires_grad_(False)
