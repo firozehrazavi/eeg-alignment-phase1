@@ -21,7 +21,7 @@ TRUSTED = {
 }
 
 
-def run(drive_root: Path, allow_checkpoint_download: bool) -> dict:
+def run(drive_root: Path, allow_checkpoint_download: bool, reuse_cached_hf: bool = False) -> dict:
     root = drive_root.resolve()
     meta = root / "THINGS-EEG2/images_set/image_metadata.npy"
     images = root / "THINGS-EEG2/images_set/training_images"
@@ -46,6 +46,50 @@ def run(drive_root: Path, allow_checkpoint_download: bool) -> dict:
                 "source_hashes": checks, "patch_shape": list(tensors["image_patches"].shape),
                 "caption_shape": list(tensors["caption_vectors"].shape),
                 "weights_sha256": manifest["encoder"]["weights_sha256"],
+                "official_test_opened": False, "gpu_used": False}
+    if reuse_cached_hf:
+        # Drive mount stores an HF symlink as a *plain text pointer*.
+        # open_clip_model.safetensors is NOT the checkpoint: use its real blob.
+        # This is the public OpenAI CLIP B/32 conversion from timm; the
+        # expected complete-file SHA256 is published with the HF artifact.
+        import open_clip
+        from safetensors.torch import load_file
+        from phase1.keyed_clip_cache import extract_with_encoder, store_shard
+        cache = root / "eeg_results/cache/openclip_openai_b32_weights"
+        blob = cache / "4bf58da5aef166635862f87a1d2bbacd26b7add3448f773610d166b83b879101"
+        expected = "e6d1bd7789aa45192b3bf90570a789b478bae1b74ebcce7eddd908e83a2b7c31"
+        if not blob.is_file() or blob.stat().st_size < 500_000_000:
+            raise FileNotFoundError("Existing complete safetensors blob not found; no download")
+        actual = sha256_file(blob)
+        if actual != expected:
+            raise ValueError("Existing safetensors blob SHA-256 mismatches published artifact")
+        if importlib.metadata.version("open_clip_torch") != "3.3.0":
+            raise ValueError("Requires pinned open_clip_torch==3.3.0")
+        cfg = open_clip.get_pretrained_cfg("ViT-B-32", "openai")
+        model, _, preprocess = open_clip.create_model_and_transforms(
+            "ViT-B-32-quickgelu", pretrained=None, device="cpu",
+            image_mean=cfg["mean"], image_std=cfg["std"],
+            image_interpolation=cfg["interpolation"])
+        model.load_state_dict(load_file(str(blob), device="cpu"), strict=True)
+        model.eval()
+        for parameter in model.parameters():
+            parameter.requires_grad_(False)
+        tokenizer = open_clip.get_tokenizer("ViT-B-32")
+        tensors = extract_with_encoder(records, model, preprocess, tokenizer,
+                                       device="cpu", intermediate_layer=6)
+        manifest = store_shard(
+            output, records, tensors, source_hashes=checks,
+            model_id="open_clip_torch:3.3.0:ViT-B-32-quickgelu:timm/vit_base_patch32_clip_224.openai",
+            model_weights_sha256=actual, intermediate_layer=6)
+        read_manifest, reread = read_shard(target)
+        if read_manifest["encoder"]["weights_sha256"] != expected:
+            raise ValueError("Saved manifest weights hash mismatch")
+        return {"status": "real_four_training_images_extracted_and_hashed",
+                "checkpoint": "verified_existing_hf_blob_no_download",
+                "rows": read_manifest["range"], "source_hashes": checks,
+                "patch_shape": list(reread["image_patches"].shape),
+                "caption_shape": list(reread["caption_vectors"].shape),
+                "weights_sha256": actual,
                 "official_test_opened": False, "gpu_used": False}
     if not allow_checkpoint_download:
         raise ValueError("Pinned weights not yet cached; explicitly pass --allow-checkpoint-download")
@@ -104,8 +148,9 @@ def main() -> None:
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--drive-root", type=Path, default=Path("/content/drive/MyDrive"))
     p.add_argument("--allow-checkpoint-download", action="store_true")
+    p.add_argument("--reuse-cached-hf", action="store_true", help="Use verified cached 577MB safetensors blob without any download")
     args = p.parse_args()
-    print(json.dumps(run(args.drive_root, args.allow_checkpoint_download),
+    print(json.dumps(run(args.drive_root, args.allow_checkpoint_download, args.reuse_cached_hf),
                      indent=2, ensure_ascii=False))
 
 
