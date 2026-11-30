@@ -135,6 +135,12 @@ class GuardedPatchPhrase(nn.Module):
         tm = _check_tokens("caption phrases", caption_phrases, self.text_dim, phrase_mask)
         if image_patches.shape[0] != caption_phrases.shape[0]:
             raise ValueError("image/phrase candidate count mismatch")
+        # Full EEG x candidate x patch x phrase materialization is quadratic
+        # in batch size. Refuse huge runs before a GPU out-of-memory event.
+        pair_elements = (eeg.shape[0] * image_patches.shape[0] *
+                         image_patches.shape[1] * caption_phrases.shape[1])
+        if pair_elements > 2_000_000:
+            raise ValueError("triadic candidate/patch/phrase matrix exceeds bounded budget")
         _, adapted = self._eeg(eeg)
         e = F.normalize(self.query(adapted), dim=-1)
         p = F.normalize(self.patch(image_patches.detach()), dim=-1)
