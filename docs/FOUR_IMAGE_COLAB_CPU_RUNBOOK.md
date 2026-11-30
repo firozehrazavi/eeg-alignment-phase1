@@ -1,5 +1,28 @@
 # Single 4-TRAIN-image CPU extraction — existing Colab, no new notebook
 
+## 2026-11-30 fix for actual Colab error: "safetensors header too large"
+
+The prior `open_clip.download_pretrained(cfg)` silently defaulted to Hugging Face and returned an unreadable `.safetensors` path (user-reported Colab stacktrace). **Do not delete the old file or rerun the old notebook cell.** The corrected existing-branch code sets `prefer_hf_hub=False`, downloads `ViT-B-32.pt` from the official OpenAI CLIP URL, verifies the **entire SHA256** from the official URL path, and loads its verified TorchScript state into `ViT-B-32-quickgelu` with strict key checks. The old HF cache is never used or altered. If a checksum fails, the run must stop. No old 06b/EEG files are modified.
+
+For an already-mounted Drive and already-installed OpenCLIP Colab session, **do not reinstall dependencies**; execute one fresh cell:
+
+```python
+import subprocess, sys
+p = "/content/eeg-pr12-smoke"
+b = "research/guarded-patch-phrase-cpu-20261130"
+subprocess.run(["git", "-C", p, "fetch", "--depth", "1", "origin", b], check=True)
+subprocess.run(["git", "-C", p, "checkout", "--detach", "FETCH_HEAD"], check=True)
+r = subprocess.run([sys.executable, "-m", "scripts.colab_four_image_cpu_smoke",
+                    "--allow-checkpoint-download"],
+                   cwd=p, text=True, capture_output=True)
+print("STATUS:", r.returncode)
+print("OUTPUT:", r.stdout[-4000:])
+print("ERROR:", r.stderr[-5000:])
+```
+
+This one-time official `.pt` download is only for the 4 original training JPGs, on CPU. Expected 4-row feature manifest and tensor outputs remain an **unexecuted real-data claim** until the Colab output proves it. GitHub CI covers synthetic loading, not a real weight download.
+
+
 **Validated as of 2026-11-30:** GitHub Actions run [46367694428](https://github.com/firozehrazavi/eeg-alignment-phase1/actions/runs/46367694428) passed 13 architecture + 9 source-keyed unit tests + 1 **real OpenCLIP 3.3.0 API synthetic pixel** test, with random model weights and **no dataset tensors**. Native OpenCLIP `ViT-B-32` layer 6 produced `image_patches [1,49,768]`, caption vector `[1,512]`, and 8×512 text-span slots. This is a *technical contract*, not a semantic retrieval result.
 
 **The user's existing Google Drive has the original images and caption metadata but not a verified pinned OpenCLIP weight file.** Source original `01_baseline.ipynb` / `02_loso.ipynb` use `CLIP_ARCH='ViT-B-32'`, `CLIP_PRETRAINED='openai'`. That exact official pretrained pair is chosen (not a LAION replacement) to minimize semantic-target drift. The one-time checkpoint download is permitted only when the researcher executes the explicit `--allow-checkpoint-download` command, and cached **on Google Drive**, not laptop C:.
