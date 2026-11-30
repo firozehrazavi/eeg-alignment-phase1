@@ -21,19 +21,20 @@ TRUSTED = {
 }
 
 
-def find_verified_cached_blob(cache: Path) -> Path:
+def find_verified_cached_blob(cache: Path, *, expected: str = "4bf58da5aef166635862f87a1d2bbacd26b7add3448f773610d166b83b879101", min_bytes: int = 500_000_000) -> Path:
     """Find real HF blob *recursively*, never the Drive-saved symlink text.
 
     HF large-file blob names are full SHA-256 ETags. Matching filename is not
     sufficient: compute the actual byte digest before loading a checkpoint.
     """
-    expected = "4bf58da5aef166635862f87a1d2bbacd26b7add3448f773610d166b83b879101"
+    if len(expected) != 64 or any(c not in "0123456789abcdef" for c in expected) or min_bytes < 0:
+        raise ValueError("Invalid expected SHA256 or minimum size")
     cache_root = cache.resolve(strict=True)
     candidates = [
         p for p in cache_root.rglob(expected)
         if p.is_file() and not p.is_symlink()
         and p.resolve().is_relative_to(cache_root)
-        and p.stat().st_size > 500_000_000
+        and p.stat().st_size > min_bytes
     ]
     if len(candidates) != 1:
         raise FileNotFoundError(
