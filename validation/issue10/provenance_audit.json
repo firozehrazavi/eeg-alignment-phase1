@@ -1,0 +1,62 @@
+{
+  "checks": {
+    "unique_training_filenames": true,
+    "sorted_concept_blocks": true,
+    "sorted_images_within_concept": true,
+    "meta_v6_training_filenames_equal_original": true,
+    "meta_v6_training_paths_equal_original": true,
+    "caption_ids_equal_blip_training_rows": true,
+    "caption_partition_train_only": true,
+    "caption_source_hashes_match": true,
+    "manifest_partition_train_only": true,
+    "baseline_partition_train_only": true,
+    "baseline_manifest_hash_bound": true,
+    "baseline_input_hashes_bound": true,
+    "baseline_exact_fit_and_development_rows": true,
+    "recorded_checkpoint_matches_issue10": true,
+    "historical_training_manifest_layout": true,
+    "baseline_signed_sources_match_lf": true
+  },
+  "failed_checks": [],
+  "rows": 16540,
+  "fit_rows": 14886,
+  "development_rows": 1654,
+  "fit_development_image_overlap": 0,
+  "fit_development_concept_overlap": 1654,
+  "fit_development_exact_caption_overlap": 144,
+  "development_rows_with_fit_caption": 147,
+  "status": "BLOCKED_PROVENANCE",
+  "official_test_tensors_opened": false,
+  "gpu_used": false,
+  "input_sha256": {
+    "image_metadata.npy": "681a75633c59a356a66ca19a277429c1d48a00a98405ff96e53ee0b9f00b397c",
+    "meta_v6.pt": "d5d53527851d0ffbdfbc2d3f27946090cd3a3206bb10e5837c979f8b62206e9f",
+    "captions_blip_large.json": "67db4197c2aa0f75a21261fa97fd97d9cde35648b4d191a4e3ff723cffd94014",
+    "caption_ids_train_only.json": "572c4180d8b6e6a3ad014fba652347abc54c9258c01e71ee056317c97aff2ea3",
+    "caption_provenance_train_only.json": "869fe56e79296271a4b1c48fc32512f15bed92e8043ad648c0585b3092a72619",
+    "train_only_manifest.json": "724199bf3bfbfb73b1db0ce667b086ecb036350ae08d7fdbf19ae848f8f72930",
+    "baseline_run.json": "a7ed132780a826b7fcd9c24f45e9b764f41e0882b76ab978504bb42de539ae09",
+    "DESCRIPTION.md": "8d41d93d5eb8bb4d7e80767e353c8e84c3504e12afbcc2206328141a48831137"
+  },
+  "inputs_unchanged": true,
+  "baseline_weights_rehashed": false,
+  "feature_and_eeg_tensors_rehashed": false,
+  "source_sha256_lf": {
+    "diagnostics/row_identity_audit.py": "50180e3b93877eca1571b4b841d1e686f8e1a33012e38bf7254619716eb576a0",
+    "phase1/historical_06b.py": "d903470a0b790cd416494fd5e57a5fea6a6243d94e49820610603b2e44de3a28",
+    "phase1/trimodal_06b.py": "7fa39fd193928dff7d0e0b53fe7abd540e4ff4849556c2bc5536022db81e8c6e",
+    "notebooks/06b_internvit_sota.ipynb": "2391ddd684cc27c16cda3bd5329c8962d3594d08909e40ae3217fbf66eea5ff5"
+  },
+  "missing_independent_evidence": [
+    "Original EEG preprocessing export: per-output-row stimulus/event IDs tied to sub-01_train_z16.npy hash and original training EEG source hash",
+    "Executed InternViT extraction log: per-chunk/per-row original training JPEG identity/hash tied to train_000.pt through train_008.pt hashes",
+    "Executed BLIP generation input list: per-caption original training JPEG identity/hash tied to captions_blip_large.json training rows"
+  ],
+  "limitations": [
+    "Metadata sequence equality and intended extraction source do not prove identities of rows actually saved",
+    "Historical visual normalization fits all 16540 training-partition rows, including development: historical_06b.py:245",
+    "Known concepts and repeated exact caption strings cross fit/development; this is development retrieval, not unseen-concept generalization",
+    "Caption normalization and residualizer fit use optimizer rows: trimodal_06b.py:372-377",
+    "Recorded tensor/checkpoint hashes were compared as declarations; absent tensor files were not rehashed"
+  ]
+}

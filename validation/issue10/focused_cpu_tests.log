@@ -1,0 +1,31 @@
+test_declared_hash_changes_are_not_silently_accepted (test_row_identity_audit.RowIdentityAuditTests.test_declared_hash_changes_are_not_silently_accepted) ... ok
+test_development_leakage_and_test_paths_are_rejected (test_row_identity_audit.RowIdentityAuditTests.test_development_leakage_and_test_paths_are_rejected) ... ok
+test_equal_length_permutations_do_not_pass_identity_checks (test_row_identity_audit.RowIdentityAuditTests.test_equal_length_permutations_do_not_pass_identity_checks) ... ok
+test_exact_sequences_and_split_overlap_are_measured_without_identity_claim (test_row_identity_audit.RowIdentityAuditTests.test_exact_sequences_and_split_overlap_are_measured_without_identity_claim) ... ok
+test_missing_provenance_stops_without_tensor_or_model_access (test_row_identity_audit.RowIdentityAuditTests.test_missing_provenance_stops_without_tensor_or_model_access) ... ok
+test_report_cannot_overwrite_or_write_into_source_directory (test_row_identity_audit.RowIdentityAuditTests.test_report_cannot_overwrite_or_write_into_source_directory) ... ok
+{"timestamp": 1796016528.290574, "stage": "training_start", "session_seconds": 0.0, "estimated_cu": null, "observed_cu_per_hour": null}
+{"run": "loso_sub-02_s0_baseline_multi_positive", "epoch": 1, "loss": 1.4997523427009583, "source_val_top1": 25.0, "seconds": 0.43506813049316406, "peak_gpu_allocated_bytes": 0}
+{"timestamp": 1796016532.9394581, "stage": "loso_sub-02_s0_baseline_multi_positive:epoch1:saved", "session_seconds": 4.648884057998657, "estimated_cu": null, "observed_cu_per_hour": null}
+{"run": "loso_sub-02_s0_patch_multi_positive", "epoch": 1, "loss": 1.5976786613464355, "source_val_top1": 0.0, "seconds": 0.4165630340576172, "peak_gpu_allocated_bytes": 0}
+{"timestamp": 1796016533.4752614, "stage": "loso_sub-02_s0_patch_multi_positive:epoch1:saved", "session_seconds": 5.184687376022339, "estimated_cu": null, "observed_cu_per_hour": null}
+test_resume_rejects_test_hash_before_opening_it (test_train_only_boundary.TrainOnlyBoundaryTests.test_resume_rejects_test_hash_before_opening_it) ... ok
+test_scoped_token_reader_refuses_unloaded_split (test_train_only_boundary.TrainOnlyBoundaryTests.test_scoped_token_reader_refuses_unloaded_split) ... ok
+{"timestamp": 1796016533.8310204, "stage": "training_start", "session_seconds": 0.0, "estimated_cu": null, "observed_cu_per_hour": null}
+{"run": "loso_sub-02_s0_baseline_multi_positive", "epoch": 1, "loss": 1.4997523427009583, "source_val_top1": 25.0, "seconds": 0.06572532653808594, "peak_gpu_allocated_bytes": 0}
+{"timestamp": 1796016534.0160356, "stage": "loso_sub-02_s0_baseline_multi_positive:epoch1:saved", "session_seconds": 0.18501520156860352, "estimated_cu": null, "observed_cu_per_hour": null}
+{"run": "loso_sub-02_s0_patch_multi_positive", "epoch": 1, "loss": 1.5976786613464355, "source_val_top1": 0.0, "seconds": 0.21680116653442383, "peak_gpu_allocated_bytes": 0}
+{"timestamp": 1796016534.2818449, "stage": "loso_sub-02_s0_patch_multi_positive:epoch1:saved", "session_seconds": 0.450824499130249, "estimated_cu": null, "observed_cu_per_hour": null}
+{"timestamp": 1796016534.4812417, "stage": "training_start", "session_seconds": 0.0, "estimated_cu": null, "observed_cu_per_hour": null}
+{"timestamp": 1796016534.7742827, "stage": "training_start", "session_seconds": 0.0, "estimated_cu": null, "observed_cu_per_hour": null}
+{"run": "loso_sub-02_s0_baseline_multi_positive", "epoch": 1, "loss": 1.4997523427009583, "source_val_top1": 25.0, "seconds": 0.07100820541381836, "peak_gpu_allocated_bytes": 0}
+{"timestamp": 1796016534.9221535, "stage": "loso_sub-02_s0_baseline_multi_positive:epoch1:saved", "session_seconds": 0.14787077903747559, "estimated_cu": null, "observed_cu_per_hour": null}
+{"run": "loso_sub-02_s0_patch_multi_positive", "epoch": 1, "loss": 1.5976786613464355, "source_val_top1": 0.0, "seconds": 0.09383606910705566, "peak_gpu_allocated_bytes": 0}
+{"timestamp": 1796016535.1295974, "stage": "loso_sub-02_s0_patch_multi_positive:epoch1:saved", "session_seconds": 0.3553147315979004, "estimated_cu": null, "observed_cu_per_hour": null}
+{"timestamp": 1796016535.3107255, "stage": "training_start", "session_seconds": 0.0, "estimated_cu": null, "observed_cu_per_hour": null}
+test_training_and_profile_never_open_or_hash_test_artifacts (test_train_only_boundary.TrainOnlyBoundaryTests.test_training_and_profile_never_open_or_hash_test_artifacts) ... ok
+
+----------------------------------------------------------------------
+Ran 9 tests in 8.203s
+
+OK
