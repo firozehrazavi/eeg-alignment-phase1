@@ -57,10 +57,24 @@ def run(drive_root: Path, allow_checkpoint_download: bool) -> dict:
         raise RuntimeError("Official OpenAI ViT-B-32 checkpoint URL unavailable")
     cache_dir = root / "eeg_results/cache/openclip_openai_b32_weights"
     cache_dir.mkdir(parents=True, exist_ok=True)
-    weights = open_clip.download_pretrained(cfg, cache_dir=str(cache_dir))
-    if not weights or not Path(weights).is_file():
-        raise RuntimeError("Verified pretrained checkpoint download unavailable")
+    # OpenCLIP 3.3.0 prefers Hugging Face .safetensors when both sources
+    # exist. The earlier HF cache failed with "header too large". Select the
+    # exact official OpenAI TorchScript .pt URL with built-in SHA-256 checking.
+    # Keep the failed Hugging Face cache intact; never silently retry it.
+    expected_sha = cfg["url"].rstrip("/").split("/")[-2]
+    if len(expected_sha) != 64 or not all(c in "0123456789abcdef" for c in expected_sha):
+        raise ValueError("Unpinned OpenAI checkpoint URL")
+    weights = open_clip.download_pretrained(
+        cfg, prefer_hf_hub=False, cache_dir=str(cache_dir))
+    if not weights or not Path(weights).is_file() or Path(weights).name != "ViT-B-32.pt":
+        raise RuntimeError("Expected official OpenAI ViT-B-32.pt, not a Hugging Face file")
     weights_sha = sha256_file(Path(weights))
+    if weights_sha != expected_sha:
+        raise ValueError("Official OpenAI CLIP checkpoint SHA-256 mismatch")
+    print(json.dumps({"checkpoint": str(weights),
+                      "checkpoint_sha256": weights_sha,
+                      "source": "official_openai_url_not_huggingface",
+                      "cpu_only": True}), flush=True)
     from phase1 import keyed_clip_cache
     argv = sys.argv
     try:
