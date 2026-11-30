@@ -1,31 +1,29 @@
-# CPU-only guarded patch–phrase module — NOT a real-data result
+# Guarded EEG–patch–phrase — corrected CPU implementation, no GPU
 
-Branch from the verified Codex audit branch `research/caption-quality-paired-cpu-20261122`. Original 06b baseline and all prior artifacts are unchanged; the new branch only adds a small module, synthetic CPU tests, and this document.
+**Status:** proof-of-code only; no THINGS-EEG2 training/evaluation. Preserves original 06b checkpoint, signed audit artifacts and previous results. Changes are confined to Draft PR #12, branched from the existing Codex provenance audit.
 
-## What is implemented
+## Two fixed architecture defects
 
-- Frozen original `06b` EEG→InternViT image retrieval: `image_scores()` uses only frozen historical EEG and image encoders, and never the new adapter. The optimizer cannot change it.
-- Direct EEG→caption retrieval: `text_scores(eeg, candidate_caption_vectors)` has **no image arguments**, image gallery, image encoder, or fallback.
-- Shared-capacity pairwise vs triadic training heads: both use EEG-conditioned attention over TRAIN-only frozen image patch vectors and deterministic text phrase vectors. The triadic arm adds a truly non-additive elementwise EEG × attended patch × attended phrase term, with gradients reaching the EEG residual adapter.
-- Duplicate-caption-aware text contrastive loss: all exact duplicate caption strings are positive matches. The image grounding loss uses image IDs, not caption IDs.
-- This is **candidate-caption retrieval**, not arbitrary free-text generation.
+1. **Real, bounded EEG→image learnability:** `image_scores()` is the immutable frozen original 06b readout. `image_scores_updated(eeg, visual_layers, image_patches)` uses **the same trainable EEG residual as the caption route**, plus a zero-initialized visual residual applied to mean-pooled *source-keyed* patch features. At initialization it agrees numerically/exactly with the original 06b score in synthetic CPU tests; after an optimizer step the updated image score can change, while the historical readout stays fixed. This does **not** mean it will improve retrieval in real data.
+2. **Explicit spatial-patch/text-span pairs:** `grounding_scores()` now forms a candidate-wise patch × phrase compatibility matrix `C[k,p,q]`, a separate EEG-conditioned term `N[b,k,p,q]`, and uses logsumexp across the **same** valid (patch, phrase) pairs minus the EEG-free partition term. `triadic=False` omits this term with identical trainable parameter count. These image-level weak labels do **not** establish that learned attention maps correspond to real image regions or meaningful text phrases; that is a scientific hypothesis needing localization and shuffle controls.
 
-## Reproduce CPU-only contract tests
+**Additional objective:** `loss_terms()` now requires `visual_layers` and includes direct EEG→candidate-caption loss (duplicate-caption aware), trainable EEG→image loss, weighted triadic grounding, and an anchor score-retention penalty against frozen 06b. The direct `text_scores(eeg, caption_vectors)` API receives **no image**; this is candidate-Caption retrieval, not free-form text generation.
+
+## CPU tests actually executed
 
 ```bash
 python -m unittest discover -s tests -p 'test_patch_phrase_guarded.py' -v
 ```
 
-On a CPU-only local test environment, these same tests reported **10 passed in 0.897 s** using PyTorch 2.10.0+cpu. These are *synthetic unit tests*; they are not EEG dataset evaluations. No GPU or official test tensors were opened.
+The locally mirrored corrected module and the same 13-test suite passed **13/13 tests in ~0.8 seconds**, PyTorch 2.10.0+cpu, on 2026-11-30. The 13 tests cover frozen 06b invariance through SGD, zero-initialized updated image score, a nonzero visual-delta gradient and change after SGD, direct caption gradients, explicit patch/phrase perturbation interaction, duplicate caption positives, mask and shape rejection, and image-free text inference. **This is not a GitHub Actions CI run and not a real THINGS-EEG2 accuracy result.** Tests should also be executed from the checked-out PR #12 branch before the first data run.
 
-## Explicit data & scientific blockers
+## Data gates (NOT cleared)
 
-The parent branch's `PROVENANCE_AUDIT.md` and `validation/issue10/provenance_audit.json` report `BLOCKED_PROVENANCE`. Official THINGS-EEG2 row mapping and source code order-preservation exist, but actual executed and versioned EEG/JPEG/InternViT/BLIP row-level cache identities are still not independently established. 147 development rows share exact captions with fit rows. Historical image normalization used the 1,654 development images.
+- Earlier `PROVENANCE_AUDIT.md` remains `BLOCKED_PROVENANCE`: historical cached EEG, InternViT and BLIP row identities were not independently tied to executed per-row extraction logs. Official image sequence and order-preserving source code are documented but not equivalent to immutable execution provenance.
+- **No** actual source-keyed OpenCLIP spatial patch cache, deterministic phrase/span embeddings or extraction code has been produced by this PR. Raw ViT patch states must be learned/projected; they are not guaranteed to inhabit the globally CLIP-aligned text space.
+- 147 development EEG/image rows share exact captions with fitting rows; all 1,654 development concepts are known in fitting. Historical image normalization included these development image rows. This is a **known-concept diagnostic**; don't call it unseen-concept zero-shot.
+- **No real-data train command, new notebook, GPU use, model selection on official test data, SOTA claim or scientific novelty validation.**
 
-**This branch does not** generate image patch vectors, generate phrase vectors, claim existing pooled InternViT vectors contain patches, or assume OpenCLIP visual patch tokens automatically live in a compatible text space. It does not load any real data or train any model. Before GPU: verify source-to-cache identities or declare historical uncertainty explicitly; regenerate *new* TRAIN-only keyed patch/phrase features from a pinned frozen visual/text model if source identity is unresolved, with hashes recorded at extraction time; use fit-only normalizers and truly unseen-concept dev where practical.
+## Single next engineering deliverable
 
-## One bounded next experiment after the gate
-
-Fixed subject-01 / seed-0 split and equal trainable model capacity, same optimizer and cache, compare `triadic=False` against `triadic=True`, including wrong-caption control, paired exact-caption Top-1 confidence intervals and image-score retention. Do not compare 1,654-way training-partition development accuracy to RPA's official 200-way metric. No architecture novelty or SOTA assertion without literature and empirical evidence.
-
-**Go/no-go:** A real training command and checkpoint are deliberately **not** included. The appropriate next engineering step is a source-keyed TRAIN-only patch/phrase data adapter, not another speculative notebook or GPU sweep.
+Create a **TRAIN-only source-keyed** visual/text feature extractor/loader using ONE frozen pinned OpenCLIP variant (do not run InternViT-6B again), with per-image JPEG SHA256, caption SHA256, original stimulus row ID, encoder revision/hash and split role recorded **during** extraction. Start with only 4 known train images on CPU to validate input/embedding shape and identities; no GPU until traceability and input matching have been signed. Then run exactly one fixed-seed matched-capacity pairwise (`triadic=False`) vs triadic (`triadic=True`) controlled comparison on sub-01, with locked protocol, matched wrong/zero EEG and swapped-caption controls, exact-caption duplicate-aware Top-1 and paired CIs. Only trusted official 200-way/ten-subject evaluation may establish comparable SOTA.
