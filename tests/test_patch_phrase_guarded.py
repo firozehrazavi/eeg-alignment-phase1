@@ -41,7 +41,7 @@ class TestGuardedPatchPhrase(unittest.TestCase):
         optimizer = torch.optim.SGD((p for p in self.m.parameters() if p.requires_grad), lr=0.01)
         optimizer.zero_grad()
         loss = self.m.loss_terms(self.eeg, self.patches, self.phrases, self.captions,
-                                 image_ids=self.ids, caption_ids=self.cids,
+                                 visual_layers=self.visual, image_ids=self.ids, caption_ids=self.cids,
                                  triadic=True)['total']
         loss.backward()
         optimizer.step()
@@ -92,17 +92,48 @@ class TestGuardedPatchPhrase(unittest.TestCase):
 
     def test_loss_backpropagates_through_tri_modal_path(self):
         terms=self.m.loss_terms(self.eeg,self.patches,self.phrases,self.captions,
-                               image_ids=self.ids,caption_ids=self.cids,triadic=True)
+                               visual_layers=self.visual,image_ids=self.ids,caption_ids=self.cids,triadic=True)
         terms['total'].backward()
-        for x in [self.m.eeg_adapter,self.m.query,self.m.patch,self.m.phrase,
+        for x in [self.m.eeg_adapter,self.m.query,self.m.patch,self.m.phrase,self.m.visual_delta,
                   self.m.caption_eeg,self.m.caption_text]:
             self.assertIsNotNone(x.weight.grad)
             self.assertGreater(x.weight.grad.abs().sum().item(),0)
 
+    def test_updated_image_path_starts_identical_and_learns(self):
+        original=self.m.image_scores(self.eeg,self.visual)
+        updated=self.m.image_scores_updated(self.eeg,self.visual,self.patches)
+        torch.testing.assert_close(updated,original,atol=0,rtol=0)
+        opt=torch.optim.SGD((p for p in self.m.parameters() if p.requires_grad),lr=.1)
+        opt.zero_grad()
+        loss=self.m.loss_terms(self.eeg,self.patches,self.phrases,self.captions,
+                               visual_layers=self.visual,image_ids=self.ids,caption_ids=self.cids,triadic=True)['total']
+        loss.backward()
+        self.assertGreater(self.m.visual_delta.weight.grad.abs().sum().item(),0)
+        opt.step()
+        after=self.m.image_scores_updated(self.eeg,self.visual,self.patches)
+        self.assertGreater((after-original).abs().max().item(),1e-5)
+        torch.testing.assert_close(self.m.image_scores(self.eeg,self.visual),original,atol=0,rtol=0)
+
+    def test_patch_phrase_pair_associations_are_explicit(self):
+        p2=self.patches.clone(); t2=self.phrases.clone()
+        p2[0,0]*=-1; t2[0,0]*=-1
+        def tri(p,t):
+            return (self.m.grounding_scores(self.eeg,p,t,triadic=True)-
+                    self.m.grounding_scores(self.eeg,p,t,triadic=False))[:,0]
+        cross=tri(p2,t2)-tri(p2,self.phrases)-tri(self.patches,t2)+tri(self.patches,self.phrases)
+        self.assertGreater(cross.abs().max().item(),1e-6)
+
+    def test_text_inference_requires_no_image_and_rejects_injected_image(self):
+        self.assertEqual(tuple(self.m.text_scores(self.eeg,self.captions).shape),(4,4))
+        with self.assertRaises(TypeError):
+            self.m.text_scores(self.eeg,self.captions,image_patches=self.patches)
+        with self.assertRaises(ValueError):
+            self.m.image_scores_updated(self.eeg,self.visual,self.patches[:3])
+
     def test_wrong_row_count_rejected(self):
         with self.assertRaises(ValueError):
             self.m.loss_terms(self.eeg,self.patches[:3],self.phrases,self.captions,
-                              image_ids=self.ids,caption_ids=self.cids,triadic=True)
+                              visual_layers=self.visual,image_ids=self.ids,caption_ids=self.cids,triadic=True)
         with self.assertRaises(ValueError):
             self.m.text_scores(self.eeg,self.captions[:,:-1])
 
