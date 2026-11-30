@@ -70,6 +70,8 @@ class GuardedPatchPhrase(nn.Module):
         self.query = nn.Linear(EMB, rank)
         self.patch = nn.Linear(patch_dim, rank)
         self.phrase = nn.Linear(text_dim, rank)
+        self.visual_delta = nn.Linear(rank, EMB, bias=False)
+        nn.init.zeros_(self.visual_delta.weight)
         self.caption_eeg = nn.Linear(EMB, rank)
         self.caption_text = nn.Linear(text_dim, rank)
         self.logit_scale = nn.Parameter(torch.tensor(math.log(1 / .07)))
@@ -95,6 +97,23 @@ class GuardedPatchPhrase(nn.Module):
             return self.base.scale() * (F.normalize(ze.float(), dim=-1) @
                                         F.normalize(zi.float(), dim=-1).T)
 
+    def image_scores_updated(self, eeg: Tensor, visual_layers: list[Tensor],
+                             image_patches: Tensor, *,
+                             patch_mask: Tensor | None = None) -> Tensor:
+        """Trainable EEG-image path, exact historical score at initialization."""
+        pm = _check_tokens("image patches", image_patches, self.patch_dim, patch_mask)
+        with torch.no_grad():
+            zi = self.base.img(visual_layers)
+        _check_matrix("legacy image", zi, EMB)
+        if zi.shape[0] != image_patches.shape[0]:
+            raise ValueError("image feature rows and patch rows disagree")
+        _, adapted = self._eeg(eeg)
+        p = self.patch(image_patches.detach())
+        mean_patch = (p * pm.unsqueeze(-1)).sum(dim=1) / pm.sum(dim=1, keepdim=True)
+        updated_zi = zi + self.visual_delta(mean_patch)
+        return self.base.scale() * (F.normalize(adapted.float(), dim=-1) @
+                                    F.normalize(updated_zi.float(), dim=-1).T)
+
     def text_scores(self, eeg: Tensor, captions: Tensor) -> Tensor:
         """EEG->caption inference: EEG and candidate texts ONLY, no images."""
         _check_matrix("caption vectors", captions, self.text_dim)
@@ -105,8 +124,13 @@ class GuardedPatchPhrase(nn.Module):
 
     def grounding_scores(self, eeg: Tensor, image_patches: Tensor,
                          caption_phrases: Tensor, *, patch_mask: Tensor | None = None,
-                         phrase_mask: Tensor | None = None, triadic: bool = True) -> Tensor:
-        """Joint (eeg,patch,phrase) score; two arms use SAME parameters."""
+                         phrase_mask: Tensor | None = None,
+                         triadic: bool = True) -> Tensor:
+        """Explicit EEG-conditioned patch×phrase pair matrix, TRAIN only.
+
+        Image-level positives weakly supervise pair weights; this is NOT
+        demonstrated spatial or phrase-level localization.
+        """
         pm = _check_tokens("image patches", image_patches, self.patch_dim, patch_mask)
         tm = _check_tokens("caption phrases", caption_phrases, self.text_dim, phrase_mask)
         if image_patches.shape[0] != caption_phrases.shape[0]:
@@ -115,33 +139,53 @@ class GuardedPatchPhrase(nn.Module):
         e = F.normalize(self.query(adapted), dim=-1)
         p = F.normalize(self.patch(image_patches.detach()), dim=-1)
         t = F.normalize(self.phrase(caption_phrases.detach()), dim=-1)
-        pa = torch.einsum('br,kpr->bkp', e, p).masked_fill(~pm[None], -torch.inf)
-        ta = torch.einsum('br,kqr->bkq', e, t).masked_fill(~tm[None], -torch.inf)
-        pc = torch.einsum('bkp,kpr->bkr', pa.softmax(-1), p)
-        tc = torch.einsum('bkq,kqr->bkr', ta.softmax(-1), t)
-        scores = torch.einsum('br,bkr->bk', e, pc) + torch.einsum('br,bkr->bk', e, tc)
+        pm_f = pm.unsqueeze(-1)
+        tm_f = tm.unsqueeze(-1)
+        pbar = (p * pm_f).sum(dim=1) / pm_f.sum(dim=1)
+        tbar = (t * tm_f).sum(dim=1) / tm_f.sum(dim=1)
+        scores = e @ pbar.T + e @ tbar.T
         if triadic:
-            scores = scores + self.interaction_alpha * (e[:, None] * pc * tc).sum(dim=-1)
+            # C[k,p,q] patch-phrase compatibility, N[b,k,p,q] EEG×patch×phrase.
+            # The two share explicit (patch,phrase) pair indices.
+            compat = torch.einsum('kpr,kqr->kpq', p, t) / math.sqrt(self.rank)
+            neural = torch.einsum('br,kpr,kqr->bkpq', e, p, t)
+            valid = pm[:, :, None] & tm[:, None, :]
+            compat = compat.masked_fill(~valid, -torch.inf)
+            joint = (compat[None] + neural).flatten(2).logsumexp(dim=-1)
+            neutral = compat.flatten(1).logsumexp(dim=-1)
+            # Subtract EEG-free prior; no triad if EEG-dependent term is zero.
+            scores = scores + self.interaction_alpha * (joint - neutral[None])
         return self.logit_scale.exp().clamp(max=100) * scores
 
     def loss_terms(self, eeg: Tensor, image_patches: Tensor, caption_phrases: Tensor,
-                   caption_vectors: Tensor, *, image_ids: list[str], caption_ids: list[str],
-                   triadic: bool, grounding_weight: float = 0.1,
+                   caption_vectors: Tensor, *, visual_layers: list[Tensor],
+                   image_ids: list[str], caption_ids: list[str], triadic: bool,
+                   grounding_weight: float = 0.1, image_weight: float = 1.0,
+                   retention_weight: float = 0.1,
                    patch_mask: Tensor | None = None,
                    phrase_mask: Tensor | None = None) -> dict[str, Tensor]:
-        """Training: image identity grounding + direct duplicate-aware text loss."""
-        if not math.isfinite(grounding_weight) or grounding_weight < 0:
-            raise ValueError("grounding_weight must be nonnegative")
+        """Direct EEG-caption, updated EEG-image and triadic jointly trained."""
+        if any(not math.isfinite(w) or w < 0 for w in
+               (grounding_weight, image_weight, retention_weight)):
+            raise ValueError("loss weights must be finite and nonnegative")
         b, n = eeg.shape[0], image_patches.shape[0]
-        if b != n or n != caption_vectors.shape[0] or len(image_ids) != n or len(caption_ids) != n:
-            raise ValueError("matched batch: EEG/image/phrase/caption rows required")
+        if (b != n or n != caption_vectors.shape[0] or
+                len(image_ids) != n or len(caption_ids) != n):
+            raise ValueError("matched EEG/image/phrase/caption rows required")
         direct = positive_mass_loss(self.text_scores(eeg, caption_vectors),
                                     caption_ids, caption_ids)
+        img_logits = self.image_scores_updated(eeg, visual_layers,
+                                               image_patches, patch_mask=patch_mask)
+        image = positive_mass_loss(img_logits, image_ids, image_ids)
+        legacy = self.image_scores(eeg, visual_layers)
+        retention = F.mse_loss(img_logits / self.base.scale(),
+                               legacy.detach() / self.base.scale())
         joint = self.grounding_scores(eeg, image_patches, caption_phrases,
                                      patch_mask=patch_mask, phrase_mask=phrase_mask,
                                      triadic=triadic)
         grounding = positive_mass_loss(joint, image_ids, image_ids)
-        total = direct + grounding_weight * grounding
+        total = direct + image_weight * image + grounding_weight * grounding + retention_weight * retention
         if not bool(torch.isfinite(total)):
             raise ValueError("nonfinite loss")
-        return {"total": total, "direct_caption": direct, "grounding": grounding}
+        return {"total": total, "direct_caption": direct, "image": image,
+                "grounding": grounding, "retention": retention}
