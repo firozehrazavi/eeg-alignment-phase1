@@ -32,3 +32,4 @@ jobs:
           python -m unittest discover -s tests -p 'test_patch_phrase_guarded.py' -v
           python -m unittest discover -s tests -p 'test_keyed_clip_cache.py' -v
           python -m unittest discover -s tests -p 'test_openclip_api_cpu.py' -v
+          python -m py_compile scripts/colab_four_image_cpu_smoke.py
