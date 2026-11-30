@@ -36,6 +36,44 @@ class TestOpenCLIPVisionTextAPI(unittest.TestCase):
         self.assertEqual(tuple(result["phrase_mask"].shape), (1, 8))
         self.assertEqual(int(result["phrase_mask"].sum()), 2)
 
+    def test_bad_hf_safetensors_is_rejected_without_loading(self):
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        from unittest.mock import patch
+        from phase1.keyed_clip_cache import load_verified_openai_b32
+        with TemporaryDirectory() as d:
+            fake = Path(d) / "open_clip_model.safetensors"
+            fake.write_bytes(b"not-a-valid-safetensors-checkpoint")
+            with patch("torch.jit.load") as jit_load:
+                with self.assertRaises(ValueError):
+                    load_verified_openai_b32(fake)
+                jit_load.assert_not_called()
+
+    def test_official_verified_pt_uses_quickgelu_and_strict_jit_state(self):
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        from unittest.mock import patch
+        from types import SimpleNamespace
+        import open_clip
+        from phase1.keyed_clip_cache import load_verified_openai_b32
+        cfg = open_clip.get_pretrained_cfg("ViT-B-32", "openai")
+        expected_sha = cfg["url"].rstrip("/").split("/")[-2]
+        tiny = torch.nn.Linear(2, 2)
+        state = {"weight": torch.eye(2), "bias": torch.zeros(2)}
+        checkpoint = SimpleNamespace(state_dict=lambda: state)
+        with TemporaryDirectory() as d:
+            fake = Path(d) / "ViT-B-32.pt"
+            fake.write_bytes(b"synthetic-test-only")
+            with patch("phase1.keyed_clip_cache.sha256_file", return_value=expected_sha), \
+                 patch("open_clip.create_model_and_transforms", return_value=(tiny, None, "preprocess")) as maker, \
+                 patch("torch.jit.load", return_value=checkpoint) as jit_loader:
+                model, preprocessor = load_verified_openai_b32(fake)
+                self.assertIs(model, tiny)
+                self.assertEqual(preprocessor, "preprocess")
+                self.assertEqual(maker.call_args.args[0], "ViT-B-32-quickgelu")
+                jit_loader.assert_called_once_with(str(fake), map_location="cpu")
+                torch.testing.assert_close(model.weight, torch.eye(2))
+
 
 if __name__ == "__main__":
     unittest.main()
