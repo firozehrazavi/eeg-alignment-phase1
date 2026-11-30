@@ -1,0 +1,17 @@
+test_alignment_and_nonfinite_guards (test_patch_phrase.PatchPhraseTests.test_alignment_and_nonfinite_guards) ... ok
+test_duplicate_exact_captions_are_positive_matches (test_patch_phrase.PatchPhraseTests.test_duplicate_exact_captions_are_positive_matches) ... ok
+test_full_objective_is_finite_and_backprops_on_cpu (test_patch_phrase.PatchPhraseTests.test_full_objective_is_finite_and_backprops_on_cpu) ... ok
+test_grounding_gradients_flow_to_all_trainable_modalities (test_patch_phrase.PatchPhraseTests.test_grounding_gradients_flow_to_all_trainable_modalities) ... ok
+test_loss_reuses_single_frozen_eeg_forward (test_patch_phrase.PatchPhraseTests.test_loss_reuses_single_frozen_eeg_forward) ... ok
+test_low_rank_adapter_second_step_gradients (test_patch_phrase.PatchPhraseTests.test_low_rank_adapter_second_step_gradients) ... ok
+test_matching_capacity_and_different_interactions (test_patch_phrase.PatchPhraseTests.test_matching_capacity_and_different_interactions) ... ok
+test_no_invalid_or_masked_tokens_contribute (test_patch_phrase.PatchPhraseTests.test_no_invalid_or_masked_tokens_contribute) ... ok
+test_shuffled_phrase_changes_triad_but_not_image_route (test_patch_phrase.PatchPhraseTests.test_shuffled_phrase_changes_triad_but_not_image_route) ... ok
+test_text_gradient_reaches_residual_adapter (test_patch_phrase.PatchPhraseTests.test_text_gradient_reaches_residual_adapter) ... ok
+test_text_retrieval_has_no_image_dependency (test_patch_phrase.PatchPhraseTests.test_text_retrieval_has_no_image_dependency) ... ok
+test_zero_adapter_preserves_historical_image_scores_exactly (test_patch_phrase.PatchPhraseTests.test_zero_adapter_preserves_historical_image_scores_exactly) ... ok
+
+----------------------------------------------------------------------
+Ran 12 tests in 0.742s
+
+OK
