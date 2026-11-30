@@ -33,6 +33,7 @@ def find_verified_cached_blob(cache: Path, *, expected: str = "4bf58da5aef166635
     candidates = [
         p for p in cache_root.rglob(expected)
         if p.is_file() and not p.is_symlink()
+        and p.parent.name == expected[:2] and p.parent.parent.name == "blobs"
         and p.resolve().is_relative_to(cache_root)
         and p.stat().st_size > min_bytes
     ]
