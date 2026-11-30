@@ -3,13 +3,16 @@ on:
   push:
     branches:
       - research/guarded-patch-phrase-cpu-20261130
+  pull_request:
+    branches:
+      - research/caption-quality-paired-cpu-20261122
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   unit:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 8
     env:
       CUDA_VISIBLE_DEVICES: "-1"
       HF_HUB_OFFLINE: "1"
