@@ -1,0 +1,23 @@
+Synthetic CPU contract test — corrected guarded EEG–patch–phrase v2
+Execution: 2026-11-30, local mirror of branch module/tests, PyTorch 2.10.0+cpu
+Command: python -m unittest discover -s tests -p 'test_patch_phrase_guarded.py' -v
+test_both_arms_share_exact_parameter_count_and_trainable_projectors ... ok
+test_direct_caption_grad_reaches_eeg_adapter ... ok
+test_direct_inference_with_no_image_inputs_and_shape ... ok
+test_duplicate_captions_not_false_negatives ... ok
+test_frozen_06b_image_scores_are_exactly_preserved_at_train_and_eval ... ok
+test_loss_backpropagates_through_tri_modal_path ... ok
+test_masking_and_reject_all_masked ... ok
+test_optimizer_cannot_change_legacy_image_retrieval ... ok
+test_patch_phrase_pair_associations_are_explicit ... ok
+test_text_inference_requires_no_image_and_rejects_injected_image ... ok
+test_triad_is_nonlinear_patch_phrase_interaction ... ok
+test_updated_image_path_starts_identical_and_learns ... ok
+test_wrong_row_count_rejected ... ok
+----------------------------------------------------------------------
+Ran 13 tests in 0.814s
+OK
+
+WARNING: This is a local CPU run against the mirrored implementation and same tests;
+it is not a GitHub Actions run and it does not read any actual EEG/image/caption cache.
+Known blockers: source-keyed real features are not extracted, historical provenance remains BLOCKED_PROVENANCE.
