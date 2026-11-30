@@ -21,38 +21,43 @@ TRUSTED = {
 }
 
 
-def find_verified_cached_blob(cache: Path, *, expected: str = "4bf58da5aef166635862f87a1d2bbacd26b7add3448f773610d166b83b879101", min_bytes: int = 500_000_000) -> Path:
-    """Find real HF blob *recursively*, never the Drive-saved symlink text.
+def find_verified_cached_blob(
+    cache: Path,
+    *,
+    xet_id: str = "4bf58da5aef166635862f87a1d2bbacd26b7add3448f773610d166b83b879101",
+    expected_sha256: str = "e6d1bd7789aa45192b3bf90570a789b478bae1b74ebcce7eddd908e83a2b7c31",
+    min_bytes: int = 500_000_000,
+) -> Path:
+    """Resolve one REAL cached model blob using separately pinned Xet and SHA256.
 
-    HF large-file blob names are full SHA-256 ETags. Matching filename is not
-    sufficient: compute the actual byte digest before loading a checkpoint.
+    Hugging Face publishes TWO distinct values for this artifact:
+    Xet hash (cache basename) 4bf58da5... and actual SHA256 e6d1bd77...
+    A tiny snapshots/*.safetensors text pointer is NOT model weights.
+    No fixed nesting layout is assumed; the exact *bytes* are authenticated.
     """
-    if len(expected) != 64 or any(c not in "0123456789abcdef" for c in expected) or min_bytes < 0:
-        raise ValueError("Invalid expected SHA256 or minimum size")
+    if (len(xet_id) != 64 or len(expected_sha256) != 64 or
+            any(c not in "0123456789abcdef" for c in xet_id + expected_sha256) or
+            min_bytes < 0):
+        raise ValueError("Invalid Xet identifier, SHA256 or minimum file size")
     cache_root = cache.resolve(strict=True)
     candidates = [
-        p for p in cache_root.rglob(expected)
+        p for p in cache_root.rglob(xet_id)
         if p.is_file() and not p.is_symlink()
-        and p.parent.name == expected[:2] and p.parent.parent.name == "blobs"
         and p.resolve().is_relative_to(cache_root)
         and p.stat().st_size > min_bytes
     ]
     if len(candidates) != 1:
         raise FileNotFoundError(
-            "Expected exactly one >500MB HF SHA-named blob within cached "
-            "models--timm--vit_base_patch32_clip_224.openai; found "
-            + str(len(candidates)) + ". No download attempted."
+            f"Expected one cached model blob, found {len(candidates)} "
+            "matching Xet filenames of sufficient size; no download attempted"
         )
     blob = candidates[0]
-    # Check source repository identity as well as the blob's full digest.
-    if "models--timm--vit_base_patch32_clip_224.openai" not in blob.parts:
-        raise ValueError("Cached blob is not from the pinned timm OpenAI CLIP repository")
-    if blob.parent.name != expected[:2] or blob.parent.parent.name != "blobs":
-        raise ValueError("Unrecognized Hugging Face cache layout")
-    if sha256_file(blob) != expected:
-        raise ValueError("HF checkpoint bytes do not match their SHA256 blob name")
+    if sha256_file(blob) != expected_sha256:
+        raise ValueError(
+            "Real cached model bytes do not match Hugging Face published SHA256 "
+            "(the Xet hash is NOT the SHA256)"
+        )
     return blob
-
 
 def run(drive_root: Path, allow_checkpoint_download: bool, reuse_cached_hf: bool = False) -> dict:
     root = drive_root.resolve()
@@ -84,14 +89,14 @@ def run(drive_root: Path, allow_checkpoint_download: bool, reuse_cached_hf: bool
         # Drive mount stores an HF symlink as a *plain text pointer*.
         # open_clip_model.safetensors is NOT the checkpoint: use its real blob.
         # This is the public OpenAI CLIP B/32 conversion from timm; the
-        # expected SHA256 is the 64-character HF blob ETag.
+        # Xet cache name is not the published content SHA256; verify both separately.
         import open_clip
         from safetensors.torch import load_file
         from phase1.keyed_clip_cache import extract_with_encoder, store_shard
         cache = root / "eeg_results/cache/openclip_openai_b32_weights"
         blob = find_verified_cached_blob(cache)
-        expected = "4bf58da5aef166635862f87a1d2bbacd26b7add3448f773610d166b83b879101"
-        actual = expected  # Full SHA256 already computed by find_verified_cached_blob().
+        expected = "e6d1bd7789aa45192b3bf90570a789b478bae1b74ebcce7eddd908e83a2b7c31"
+        actual = expected  # True content SHA256 verified in find_verified_cached_blob().
         if importlib.metadata.version("open_clip_torch") != "3.3.0":
             raise ValueError("Requires pinned open_clip_torch==3.3.0")
         cfg = open_clip.get_pretrained_cfg("ViT-B-32", "openai")
