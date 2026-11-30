@@ -1,53 +1,65 @@
-"""Offline CPU tests for Drive/HF cache pointer regression, no model weights."""
+"""CPU-only cache locator regressions: Xet ID != SHA256, no real weights."""
 import hashlib
 import tempfile
 import unittest
 from pathlib import Path
-
 from scripts.colab_four_image_cpu_smoke import find_verified_cached_blob
 
 
 class TestCachedHFBlob(unittest.TestCase):
-    def test_nested_valid_real_blob_and_tiny_symlink_pointer(self):
-        with tempfile.TemporaryDirectory() as temp:
-            cache = Path(temp)
-            payload = b"synthetic safetensors payload, not a model"
-            digest = hashlib.sha256(payload).hexdigest()
-            repo = cache / "models--timm--vit_base_patch32_clip_224.openai"
-            blobs = repo / "blobs" / digest[:2]
-            blobs.mkdir(parents=True)
-            actual = blobs / digest
-            actual.write_bytes(payload)
-            pointer = repo / "snapshots" / "main" / "open_clip_model.safetensors"
-            pointer.parent.mkdir(parents=True)
-            pointer.write_text("../../blobs/" + digest[:2] + "/" + digest)
-            got = find_verified_cached_blob(cache, expected=digest, min_bytes=4)
-            self.assertEqual(got, actual)
-            # Neither a text pointer nor a bad model file is loaded.
-            actual.write_bytes(payload + b"tampered")
-            with self.assertRaisesRegex(ValueError, "bytes do not match"):
-                find_verified_cached_blob(cache, expected=digest, min_bytes=4)
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.cache = Path(self.temp.name)
+        self.payload = b"synthetic non-model safetensors fixture"
+        self.sha = hashlib.sha256(self.payload).hexdigest()
+        self.xet = hashlib.sha256(b"a deliberately different Xet identity").hexdigest()
+        self.assertNotEqual(self.sha, self.xet)
 
-    def test_wrong_repo_identity_rejected(self):
-        with tempfile.TemporaryDirectory() as temp:
-            cache = Path(temp)
-            payload = b"other"
-            digest = hashlib.sha256(payload).hexdigest()
-            blob = cache / "models--untrusted--weights" / "blobs" / digest[:2] / digest
-            blob.parent.mkdir(parents=True)
-            blob.write_bytes(payload)
-            with self.assertRaisesRegex(ValueError, "not from the pinned"):
-                find_verified_cached_blob(cache, expected=digest, min_bytes=0)
+    def make_blob(self, folder="HF_CACHE/blobs/4b"):
+        path = self.cache / folder / self.xet
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(self.payload)
+        return path
 
-    def test_pointer_alone_rejected(self):
-        with tempfile.TemporaryDirectory() as temp:
-            cache = Path(temp)
-            digest = hashlib.sha256(b"x").hexdigest()
-            alias = cache / "models--timm--vit_base_patch32_clip_224.openai" / "snapshots" / "main" / digest
-            alias.parent.mkdir(parents=True)
-            alias.write_text("../../blobs/" + digest[:2] + "/" + digest)
-            with self.assertRaises(FileNotFoundError):
-                find_verified_cached_blob(cache, expected=digest, min_bytes=0)
+    def test_nested_real_blob_with_distinct_xet_and_sha(self):
+        actual = self.make_blob("arbitrary/extra/nesting/blobs/4b")
+        alias = self.cache / "snapshots/main/open_clip_model.safetensors"
+        alias.parent.mkdir(parents=True)
+        alias.write_text("../../blobs/4b/" + self.xet)
+        got = find_verified_cached_blob(
+            self.cache, xet_id=self.xet, expected_sha256=self.sha, min_bytes=4
+        )
+        self.assertEqual(got, actual)
+
+    def test_mutated_model_bytes_rejected_by_real_sha(self):
+        actual = self.make_blob()
+        actual.write_bytes(self.payload + b"tamper")
+        with self.assertRaisesRegex(ValueError, "published SHA256"):
+            find_verified_cached_blob(
+                self.cache, xet_id=self.xet, expected_sha256=self.sha, min_bytes=4
+            )
+
+    def test_missing_full_file_and_text_pointer_only_rejected(self):
+        p = self.cache / "snapshots/main/open_clip_model.safetensors"
+        p.parent.mkdir(parents=True)
+        p.write_text("../../blobs/4b/" + self.xet)
+        with self.assertRaises(FileNotFoundError):
+            find_verified_cached_blob(
+                self.cache, xet_id=self.xet, expected_sha256=self.sha, min_bytes=4
+            )
+
+    def test_ambiguous_blob_files_rejected(self):
+        self.make_blob("a/blobs/4b")
+        self.make_blob("b/blobs/4b")
+        with self.assertRaises(FileNotFoundError):
+            find_verified_cached_blob(
+                self.cache, xet_id=self.xet, expected_sha256=self.sha, min_bytes=4
+            )
+
+    def test_malformed_pins_rejected(self):
+        with self.assertRaises(ValueError):
+            find_verified_cached_blob(self.cache, xet_id="not64", expected_sha256=self.sha)
 
 
 if __name__ == "__main__":
