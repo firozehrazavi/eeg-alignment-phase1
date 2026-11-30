@@ -245,26 +245,38 @@ def main() -> None:
         parser.add_argument("--" + name, required=True, type=Path)
     parser.add_argument("--start", type=int, default=0)
     parser.add_argument("--limit", type=int, default=4)
-    parser.add_argument("--device", choices=("cpu", "cuda"), default="cpu")
+    parser.add_argument("--device", choices=("cpu",), default="cpu")
     parser.add_argument("--layer", type=int, default=6)
     args = parser.parse_args()
     if not args.weights.is_file():
         raise FileNotFoundError("Provide pre-downloaded, pinned OpenCLIP weights (no model download)")
     if args.limit > 4:
         raise ValueError("Pre-GPU gate: at most four original training rows in this version")
+    # Pin the exact locally audited inputs; source revisions must not drift.
+    trusted = {
+        "image_metadata.npy": "681a75633c59a356a66ca19a277429c1d48a00a98405ff96e53ee0b9f00b397c",
+        "captions_blip_large.json": "67db4197c2aa0f75a21261fa97fd97d9cde35648b4d191a4e3ff723cffd94014",
+    }
     source = {
         "image_metadata.npy": sha256_file(args.metadata),
         "captions_blip_large.json": sha256_file(args.captions),
     }
+    if source != trusted:
+        raise ValueError("Original TRAIN metadata/caption input hashes changed; stop for audit")
     records = source_records(args.metadata, args.captions, args.training_images,
                              start=args.start, limit=args.limit)
     # Hard stop before any imports/downloads if a manifest already exists.
     key = f"train_{records[0]['row']:05d}_{records[-1]['row']:05d}"
     if (args.output / (key + ".pt")).exists() or (args.output / (key + ".json")).exists():
         raise FileExistsError("refusing to overwrite an existing shard")
-    if args.output.resolve().is_relative_to(args.training_images.resolve()):
-        raise ValueError("output must not be inside original images")
+    root = args.training_images.resolve()
+    dest = args.output.resolve()
+    if dest == root or dest in root.parents or root in dest.parents:
+        raise ValueError("output must be separate from original images")
+    import importlib.metadata
     import open_clip
+    if importlib.metadata.version("open_clip_torch") != "3.3.0":
+        raise ValueError("OpenCLIP version mismatch; expected open_clip_torch==3.3.0")
     model, _, preprocess = open_clip.create_model_and_transforms(
         "ViT-B-32", pretrained=str(args.weights))
     model = model.to(args.device).eval()
@@ -274,7 +286,7 @@ def main() -> None:
     result = extract_with_encoder(records, model, preprocess, tokenizer,
                                   device=args.device, intermediate_layer=args.layer)
     manifest = store_shard(args.output, records, result, source_hashes=source,
-                           model_id=f"open_clip_torch:{open_clip.__version__}:ViT-B-32",
+                           model_id="open_clip_torch:3.3.0:ViT-B-32",
                            model_weights_sha256=sha256_file(args.weights),
                            intermediate_layer=args.layer)
     read_shard(args.output / manifest["feature_file"].replace(".pt", ".json"))
@@ -282,7 +294,7 @@ def main() -> None:
                       "rows": manifest["range"],
                       "patch_shape": list(result["image_patches"].shape),
                       "text_shape": list(result["caption_vectors"].shape),
-                      "official_test_opened": False, "gpu_used": args.device == "cuda"}))
+                      "official_test_opened": False, "gpu_used": False}))
 
 
 if __name__ == "__main__":
