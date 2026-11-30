@@ -22,7 +22,6 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-          cache: pip
       - name: Install small CPU test dependencies, no model weights
         run: |
           python -m pip install --disable-pip-version-check numpy==1.26.4 Pillow==11.3.0
