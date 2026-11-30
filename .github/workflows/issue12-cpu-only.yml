@@ -25,8 +25,10 @@ jobs:
       - name: Install small CPU test dependencies, no model weights
         run: |
           python -m pip install --disable-pip-version-check numpy==1.26.4 Pillow==11.3.0
-          python -m pip install --disable-pip-version-check torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install --disable-pip-version-check torch==2.5.1 torchvision==0.20.1 --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install --disable-pip-version-check open_clip_torch==3.3.0
       - name: Execute guarded architecture and source-keyed tests
         run: |
           python -m unittest discover -s tests -p 'test_patch_phrase_guarded.py' -v
           python -m unittest discover -s tests -p 'test_keyed_clip_cache.py' -v
+          python -m unittest discover -s tests -p 'test_openclip_api_cpu.py' -v
