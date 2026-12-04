@@ -8,6 +8,7 @@ import numpy as np
 import torch
 
 from phase1.triadic_experiment import concept_balanced_batches, run
+from phase1.triadic_inference import run as run_image_free_inference
 
 
 class TriadicExperimentTests(unittest.TestCase):
@@ -89,6 +90,24 @@ class TriadicExperimentTests(unittest.TestCase):
             self.assertFalse(provenance["official_test_opened"])
             for arm in config["arms"]:
                 self.assertTrue((output / f"sub-01_seed0_{arm}_best.pt").is_file())
+
+            query_path = root / "queries.npy"
+            gallery_path = root / "caption-gallery.npy"
+            np.save(query_path, rng.normal(size=(2, 63, 4)).astype(np.float32))
+            np.save(gallery_path, rng.normal(size=(5, 8)).astype(np.float32))
+            inference_result = run_image_free_inference(
+                output / "sub-01_seed0_J_best.pt",
+                query_path,
+                gallery_path,
+                output / "image-free-scores.npz",
+                device="cpu",
+                batch=1,
+            )
+            self.assertFalse(inference_result["image_features_loaded"])
+            self.assertFalse(inference_result["image_gallery_required"])
+            with np.load(output / "image-free-scores.npz", allow_pickle=False) as archive:
+                self.assertEqual(archive["scores"].shape, (2, 5))
+                self.assertEqual(str(archive["modality"]), "image_free_eeg_to_caption")
 
 
 if __name__ == "__main__":
