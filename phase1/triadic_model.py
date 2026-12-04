@@ -48,7 +48,7 @@ class TriadicAligner(nn.Module):
     Text inference calls student_scores and needs no image input.
     """
     def __init__(self, n_in, dims, text_dim, rank=64, gamma=1.0,
-                 temperature=2.0):
+                 temperature=2.0, init_logits=None):
         super().__init__()
         dims = list(dims)
         if n_in < 1 or not dims or min(dims) < 1 or text_dim < 1 or rank < 1:
@@ -59,7 +59,9 @@ class TriadicAligner(nn.Module):
             raise ValueError("temperature must be finite and positive")
         self.n_in, self.dims, self.text_dim, self.rank = n_in, dims, text_dim, rank
         self.gamma, self.temperature = float(gamma), float(temperature)
-        self.backbone = Aligner(n_in, dims)
+        if init_logits is not None and len(init_logits) != len(dims):
+            raise ValueError("init_logits must match the visual layer count")
+        self.backbone = Aligner(n_in, dims, init_logits)
         self.proj_eeg = nn.Linear(EMB, rank, bias=False)
         self.proj_image = nn.Linear(EMB, rank, bias=False)
         self.proj_text = nn.Linear(text_dim, rank, bias=False)
