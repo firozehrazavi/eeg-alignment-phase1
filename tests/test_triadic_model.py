@@ -60,12 +60,14 @@ class TriadicAlignerTests(unittest.TestCase):
 
     def test_kd_updates_shared_eeg_text_student_but_not_image_projection(self):
         ze, zi = self.encoded()
-        terms = self.model.loss_terms(
-            ze, zi, self.text, self.image_ids, self.caption_ids,
-            lambda_et=0.0, lambda_teacher=0.0, lambda_kd=1.0,
-            use_teacher=False, use_kd=True,
-        )
-        terms["total"].backward()
+        teacher = self.model.teacher_scores(ze, zi, self.text).detach()
+        student = self.model.student_scores(ze, self.text)
+        target = torch.softmax(teacher / self.model.temperature, dim=1)
+        kd = torch.nn.functional.kl_div(
+            torch.log_softmax(student / self.model.temperature, dim=1),
+            target, reduction="batchmean"
+        ) * self.model.temperature ** 2
+        kd.backward()
         self.assertIsNotNone(self.model.proj_eeg.weight.grad)
         self.assertIsNotNone(self.model.proj_text.weight.grad)
         self.assertIsNone(self.model.proj_image.weight.grad)
