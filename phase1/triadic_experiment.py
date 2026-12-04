@@ -32,6 +32,29 @@ def seed_all(seed):
         torch.cuda.manual_seed_all(seed)
 
 
+def concept_balanced_batches(rows, concepts, batch_size, seed):
+    """Shuffle within concepts, then round-robin so a minibatch has no concept majority."""
+    rng = np.random.default_rng(seed)
+    groups = {}
+    for row in rows:
+        groups.setdefault(concepts[int(row)], []).append(int(row))
+    keys = sorted(groups, key=str)
+    rng.shuffle(keys)
+    for key in keys:
+        rng.shuffle(groups[key])
+    ordered = []
+    max_rounds = max(len(values) for values in groups.values())
+    for round_index in range(max_rounds):
+        for key in keys:
+            if round_index < len(groups[key]):
+                ordered.append(groups[key][round_index])
+    return [
+        ordered[start:start + batch_size]
+        for start in range(0, len(ordered), batch_size)
+        if len(ordered[start:start + batch_size]) >= 2
+    ]
+
+
 def caption_metrics(scores, query_ids, gallery_ids):
     """Exact-caption top1/top5/MRR; duplicate strings are all valid positives."""
     if scores.ndim != 2 or tuple(scores.shape) != (len(query_ids), len(gallery_ids)):
@@ -245,12 +268,13 @@ def run(manifest_path, config_path, output):
                     if time.monotonic() - started >= cfg["max_seconds"]:
                         raise TimeoutError("Wall-time budget exhausted during training")
                     model.train()
-                    permutation = rng.permutation(fit)
+                    batches = concept_balanced_batches(
+                        fit, concepts, int(cfg["batch"]), int(seed) + epoch
+                    )
                     losses = []
-                    for start in range(0, len(permutation), int(cfg["batch"])):
+                    for batch_number, batch_rows in enumerate(batches):
                         if time.monotonic() - started >= cfg["max_seconds"]:
                             raise TimeoutError("Wall-time budget exhausted during optimizer steps")
-                        batch_rows = permutation[start:start + int(cfg["batch"])].tolist()
                         if len(batch_rows) < 4:
                             continue
                         x = eeg[batch_rows].to(device)
@@ -263,7 +287,7 @@ def run(manifest_path, config_path, output):
                         if arm == "J_cross":
                             local_concepts = [concepts[i] for i in batch_rows]
                             interaction_index = derangement(
-                                local_concepts, int(seed) + epoch * 100000 + start
+                                local_concepts, int(seed) + epoch * 100000 + batch_number
                             )
                         use_teacher = arm != "I"
                         use_kd = arm in {"A", "J", "J_cross"}
