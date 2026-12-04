@@ -123,7 +123,7 @@ class TriadicAlignerTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "complete permutation"):
             self.model.teacher_scores(ze, zi, self.text, [0, 0, 2, 3])
         with self.assertRaises(ValueError):
-            self.model.student_scores(ze, self.text[:2])
+            self.model.student_scores(ze, self.text[:, :4])
         with self.assertRaises(ValueError):
             self.model.teacher_scores(ze, zi, self.text * float("inf"))
 
