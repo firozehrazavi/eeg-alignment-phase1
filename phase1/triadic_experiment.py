@@ -21,6 +21,7 @@ import torch
 from .core import Standardizer, retrieval_metrics
 from .joint_data import load_training, split_three, derangement, digest
 from .triadic_model import TriadicAligner
+from .historical_06b import POST17, POST17_INDICES
 
 
 def seed_all(seed):
@@ -171,6 +172,8 @@ def run(manifest_path, config_path, output):
         manifest, raw_visual, raw_text, raw_eeg, input_hashes = load_training(
             manifest_path, [subject]
         )
+        # Match the historical 06b posterior-17 EEG input, in its exact order.
+        raw_eeg[subject] = raw_eeg[subject][:, list(POST17_INDICES), :]
         catalog = manifest["catalog"]
         image_ids = catalog["image_ids"]
         caption_ids = catalog["caption_ids"]
@@ -202,6 +205,10 @@ def run(manifest_path, config_path, output):
             "holdout_concepts": sorted(set(concepts[i] for i in hold)),
             "dimensions": dimensions,
             "normalization_fit_partition": "fit_concepts_only",
+            "eeg_channels": list(POST17),
+            "eeg_channel_indices_in_63ch_cache": list(POST17_INDICES),
+            "visual_route": [20, 24, 28, 32, 36],
+            "visual_pool": "mean",
         })
         write_json(provenance, output / "provenance.json")
 
