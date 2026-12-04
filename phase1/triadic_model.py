@@ -65,7 +65,6 @@ class TriadicAligner(nn.Module):
         self.proj_eeg = nn.Linear(EMB, rank, bias=False)
         self.proj_image = nn.Linear(EMB, rank, bias=False)
         self.proj_text = nn.Linear(text_dim, rank, bias=False)
-        self.logit_scale = nn.Parameter(torch.tensor(math.log(1 / 0.07)))
 
     def encode(self, eeg, visuals):
         if eeg.ndim < 2 or not len(eeg) or eeg[0].numel() != self.n_in:
@@ -99,7 +98,8 @@ class TriadicAligner(nn.Module):
         return a, b, c
 
     def scale(self):
-        return self.logit_scale.exp().clamp(max=100)
+        # Preserve and train the historical 06b backbone temperature.
+        return self.backbone.scale()
 
     def image_scores(self, ze, zi):
         """Trainable projected EEG-image scores for the capacity-matched I arm."""
@@ -168,6 +168,7 @@ class TriadicAligner(nn.Module):
         student_loss = symmetric_identity_nce(student_logits, caption_ids, caption_ids)
         zero = image_loss.new_zeros(())
         teacher_loss, kd_loss = zero, zero
+        teacher_logits = None
         if use_teacher or use_kd:
             teacher_logits = self.teacher_scores(ze, zi, text, interaction_index)
             if use_teacher:
@@ -190,4 +191,5 @@ class TriadicAligner(nn.Module):
             "total": total, "image": image_loss, "student": student_loss,
             "teacher": teacher_loss, "distill": kd_loss,
             "image_logits": image_logits, "student_logits": student_logits,
+            "teacher_logits": teacher_logits,
         }
