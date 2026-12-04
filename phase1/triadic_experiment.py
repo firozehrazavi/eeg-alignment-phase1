@@ -189,6 +189,7 @@ def run(manifest_path, config_path, output):
             "dims": [int(x.shape[1]) for x in visual],
             "text_dim": int(text_features.shape[1]),
             "rank": int(cfg.get("rank", 64)),
+            "init_logits": cfg.get("init_logits", [-2.0, -1.0, 0.0, -1.0, -2.0]),
         }
         provenance.update({
             "status": "training",
