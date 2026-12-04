@@ -1,0 +1,95 @@
+import hashlib
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+import numpy as np
+import torch
+
+from phase1.triadic_experiment import concept_balanced_batches, run
+
+
+class TriadicExperimentTests(unittest.TestCase):
+    def setUp(self):
+        torch.set_num_threads(1)
+        np.random.seed(11)
+
+    @staticmethod
+    def _entry(root, name, array):
+        path = root / name
+        np.save(path, array.astype(np.float32))
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        return {"path": name, "partition": "official_training", "sha256": digest}
+
+    def test_concept_balanced_batches_avoid_within_batch_concept_collisions(self):
+        concepts = ["a"] * 4 + ["b"] * 4 + ["c"] * 4 + ["d"] * 4
+        batches = concept_balanced_batches(list(range(16)), concepts, 4, 17)
+        self.assertEqual(sum(map(len, batches)), 16)
+        for batch in batches:
+            batch_concepts = [concepts[i] for i in batch]
+            self.assertEqual(len(batch_concepts), len(set(batch_concepts)))
+
+    def test_end_to_end_train_only_five_arm_cpu_smoke(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            n = 12
+            concepts = [f"concept-{i // 2}" for i in range(n)]
+            catalog = {
+                "image_ids": [f"image-{i}" for i in range(n)],
+                "concept_ids": concepts,
+                "content_hashes": [f"content-{i}" for i in range(n)],
+                "caption_ids": [f"caption-{i}" for i in range(n)],
+            }
+            rng = np.random.default_rng(42)
+            visuals = [
+                self._entry(root, f"visual-{layer}.npy", rng.normal(size=(n, 6)))
+                for layer in (20, 24, 28, 32, 36)
+            ]
+            text = self._entry(root, "text.npy", rng.normal(size=(n, 8)))
+            eeg = self._entry(root, "eeg.npy", rng.normal(size=(n, 63, 4)))
+            manifest = {
+                "partition": "official_training",
+                "eeg_normalization": "not_split_zscored",
+                "preprocessing_provenance": {"source": "synthetic smoke test"},
+                "text_provenance": {"source": "synthetic smoke test"},
+                "text_unit": "image_caption",
+                "visual_layers": [20, 24, 28, 32, 36],
+                "catalog": catalog,
+                "visuals": visuals,
+                "text": text,
+                "subjects": {"sub-01": eeg},
+            }
+            manifest_path = root / "manifest.json"
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+            config = {
+                "setting": "within_subject",
+                "subjects": ["sub-01"],
+                "seeds": [0],
+                "arms": ["I", "A", "J", "J_cross", "J_noKD"],
+                "epochs": 1,
+                "batch": 4,
+                "lr": 1e-4,
+                "weight_decay": 1e-4,
+                "device": "cpu",
+                "max_seconds": 120,
+                "split_seed": 3,
+                "rank": 4,
+                "torch_threads": 1,
+            }
+            config_path = root / "config.json"
+            config_path.write_text(json.dumps(config), encoding="utf-8")
+            output = root / "run"
+            rows = run(manifest_path, config_path, output)
+            self.assertEqual({row["arm"] for row in rows},
+                             {"I", "A", "J", "J_cross", "J_noKD"})
+            self.assertTrue((output / "results.csv").is_file())
+            provenance = json.loads((output / "provenance.json").read_text())
+            self.assertEqual(provenance["status"], "complete_development_only")
+            self.assertFalse(provenance["official_test_opened"])
+            for arm in config["arms"]:
+                self.assertTrue((output / f"sub-01_seed0_{arm}_best.pt").is_file())
+
+
+if __name__ == "__main__":
+    unittest.main()
