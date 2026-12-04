@@ -173,8 +173,16 @@ def run(manifest_path, config_path, output):
     manifest_sha = digest(manifest_path)
     subject = cfg["subjects"][0]
     started = time.monotonic()
+    code_paths = [
+        "triadic_model.py", "triadic_experiment.py", "triadic_inference.py",
+        "models.py", "historical_06b.py", "joint_data.py", "core.py",
+    ]
+    code_hashes = {
+        name: digest(Path(__file__).parent / name) for name in code_paths
+    }
     provenance = {
         "status": "loading",
+        "code_sha256": code_hashes,
         "setting": "within_subject",
         "subject": subject,
         "seeds": cfg["seeds"],
@@ -272,6 +280,10 @@ def run(manifest_path, config_path, output):
                         fit, concepts, int(cfg["batch"]), int(seed) + epoch
                     )
                     losses = []
+                    component_losses = {name: [] for name in ("image", "student", "teacher", "distill")}
+                    cosine_ab_values = []
+                    interaction_ratios = []
+                    teacher_student_agreement = []
                     for batch_number, batch_rows in enumerate(batches):
                         if time.monotonic() - started >= cfg["max_seconds"]:
                             raise TimeoutError("Wall-time budget exhausted during optimizer steps")
@@ -317,6 +329,24 @@ def run(manifest_path, config_path, output):
                         )
                         optimizer.step()
                         losses.append(float(loss.detach().cpu()))
+                        for name in component_losses:
+                            component_losses[name].append(float(terms[name].detach().cpu()))
+                        if terms["teacher_logits"] is not None:
+                            a, b, c = model.representations(ze, zi, text_batch)
+                            additive = model.scale() * (a @ c.T + b @ c.T)
+                            interaction = (
+                                model.scale() * model.gamma * np.sqrt(model.rank)
+                                * ((a * b) @ c.T)
+                            )
+                            cosine_ab_values.append(float((a * b).sum(-1).mean().detach().cpu()))
+                            interaction_ratios.append(float(
+                                (interaction.std(unbiased=False)
+                                 / additive.std(unbiased=False).clamp_min(1e-8)).detach().cpu()
+                            ))
+                            teacher_student_agreement.append(float(
+                                (terms["teacher_logits"].argmax(1)
+                                 == terms["student_logits"].argmax(1)).float().mean().detach().cpu()
+                            ))
                     scheduler.step()
                     tune_metrics, _ = evaluate(
                         model, eeg, visual, text_features, tune,
@@ -326,6 +356,13 @@ def run(manifest_path, config_path, output):
                         "run": run_name,
                         "epoch": epoch,
                         "loss": float(np.mean(losses)) if losses else None,
+                        **{
+                            "loss_" + name: float(np.mean(values)) if values else None
+                            for name, values in component_losses.items()
+                        },
+                        "mean_cosine_a_b": float(np.mean(cosine_ab_values)) if cosine_ab_values else None,
+                        "interaction_to_additive_std_ratio": float(np.mean(interaction_ratios)) if interaction_ratios else None,
+                        "teacher_student_top1_agreement": float(np.mean(teacher_student_agreement)) if teacher_student_agreement else None,
                         **tune_metrics,
                     }
                     epoch_log.append(epoch_record)
