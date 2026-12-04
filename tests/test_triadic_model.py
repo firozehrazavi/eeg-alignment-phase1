@@ -28,6 +28,16 @@ class TriadicAlignerTests(unittest.TestCase):
                 value, self.model.backbone.state_dict()[key], rtol=0, atol=0
             )
 
+    def test_route_c_initialization_is_preserved(self):
+        target = TriadicAligner(
+            6, [7, 5], 8, rank=4, init_logits=[-2.0, 0.0]
+        )
+        torch.testing.assert_close(
+            target.backbone.img.logits,
+            torch.tensor([-2.0, 0.0]),
+            rtol=0, atol=0,
+        )
+
     def test_loads_plain_06b_backbone_checkpoint(self):
         historical = Aligner(6, [7, 5])
         target = TriadicAligner(6, [7, 5], 8, rank=4)
