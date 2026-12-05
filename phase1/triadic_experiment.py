@@ -137,7 +137,7 @@ def write_json(value, path):
     os.replace(tmp, path)
 
 
-def run(manifest_path, config_path, output):
+def run(manifest_path, config_path, output, init_06b_checkpoint=None):
     cfg = json.loads(Path(config_path).read_text(encoding="utf-8"))
     required = {
         "subjects", "seeds", "epochs", "batch", "lr", "weight_decay",
@@ -164,6 +164,15 @@ def run(manifest_path, config_path, output):
         name = torch.cuda.get_device_name(device)
         if "T4" not in name:
             raise RuntimeError("Config requires a T4 GPU; found " + name)
+    if cfg.get("require_06b_init", False) and init_06b_checkpoint is None:
+        raise ValueError("This pilot requires the historical 06b backbone checkpoint")
+    checkpoint_path = None
+    checkpoint_sha = None
+    if init_06b_checkpoint is not None:
+        checkpoint_path = Path(init_06b_checkpoint).expanduser().resolve()
+        if not checkpoint_path.is_file():
+            raise FileNotFoundError("Historical 06b checkpoint not found: " + str(checkpoint_path))
+        checkpoint_sha = digest(checkpoint_path)
     torch.set_num_threads(int(cfg.get("torch_threads", 1)))
 
     output = Path(output)
@@ -196,6 +205,12 @@ def run(manifest_path, config_path, output):
         "official_test_opened": False,
         "selection_metric": "tune_text_mrr",
         "locked_holdout_opened_after_checkpoint_selection": True,
+        "initialization": {
+            "loaded": False,
+            "source": "historical_06b_plain_Aligner_state_dict" if checkpoint_path else "random",
+            "checkpoint_name": checkpoint_path.name if checkpoint_path else None,
+            "checkpoint_sha256": checkpoint_sha,
+        },
     }
     write_json(provenance, output / "provenance.json")
     records = []
@@ -251,6 +266,16 @@ def run(manifest_path, config_path, output):
                 gamma=1.0,
                 temperature=float(cfg.get("temperature", 2.0)),
             )
+            if checkpoint_path is not None:
+                # The historical 06b best checkpoint is a plain Aligner state_dict.
+                # weights_only=True prevents arbitrary pickle object loading.
+                historical_state = torch.load(
+                    checkpoint_path, map_location="cpu", weights_only=True
+                )
+                initial.load_06b_backbone_state(historical_state)
+                del historical_state
+                provenance["initialization"]["loaded"] = True
+                write_json(provenance, output / "provenance.json")
             initial_state = copy.deepcopy(initial.state_dict())
             for arm in arms:
                 if time.monotonic() - started >= cfg["max_seconds"]:
@@ -443,5 +468,9 @@ if __name__ == "__main__":
     parser.add_argument("--manifest", required=True)
     parser.add_argument("--config", required=True)
     parser.add_argument("--output", required=True)
+    parser.add_argument("--init-06b-checkpoint", default=None)
     args = parser.parse_args()
-    print(json.dumps(run(args.manifest, args.config, args.output), indent=2))
+    print(json.dumps(run(
+        args.manifest, args.config, args.output,
+        init_06b_checkpoint=args.init_06b_checkpoint,
+    ), indent=2))
