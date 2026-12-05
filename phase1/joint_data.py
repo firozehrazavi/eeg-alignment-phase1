@@ -20,10 +20,21 @@ def load_training(path, subjects):
     m = json.loads(path.read_text(encoding='utf8'))
     if m.get('partition') != 'official_training':
         raise ValueError('Only an explicitly declared official_training manifest is accepted')
-    if m.get('eeg_normalization') != 'not_split_zscored':
-        raise ValueError('Need EEG before historical split-specific z-scoring')
-    if not m.get('preprocessing_provenance') or not m.get('text_provenance'):
+    eeg_norm = m.get('eeg_normalization')
+    if eeg_norm not in {
+        'not_split_zscored',
+        'historical_train_z16_global_train_channel_time',
+    }:
+        raise ValueError('Unsupported EEG normalization declaration')
+    preprocessing = m.get('preprocessing_provenance')
+    if not preprocessing or not m.get('text_provenance'):
         raise ValueError('Document upstream EEG preprocessing and frozen text provenance')
+    if eeg_norm == 'historical_train_z16_global_train_channel_time':
+        if (not isinstance(preprocessing, dict)
+                or preprocessing.get('normalization_scope')
+                    != 'all_official_training_images_and_time_per_channel'
+                or preprocessing.get('transductive_within_training_split') is not True):
+            raise ValueError('Historical z16 requires explicit global-train normalization disclosure')
     if m.get('text_unit') != 'image_caption':
         raise ValueError('This experiment requires image-specific captions, not repeated concept labels')
     if not subjects or len(set(subjects)) != len(subjects):
