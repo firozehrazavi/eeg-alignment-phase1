@@ -7,6 +7,7 @@ from pathlib import Path
 import numpy as np
 import torch
 
+from phase1.models import Aligner
 from phase1.triadic_experiment import concept_balanced_batches, run
 from phase1.triadic_inference import run as run_image_free_inference
 
@@ -63,8 +64,14 @@ class TriadicExperimentTests(unittest.TestCase):
             }
             manifest_path = root / "manifest.json"
             manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+            init_checkpoint = root / "historical-06b-best.pt"
+            historical = Aligner(
+                17 * 4, [6] * 5, [-2.0, -1.0, 0.0, -1.0, -2.0]
+            )
+            torch.save(historical.state_dict(), init_checkpoint)
             config = {
                 "setting": "within_subject",
+                "require_06b_init": True,
                 "subjects": ["sub-01"],
                 "seeds": [0],
                 "arms": ["I", "A", "J", "J_cross", "J_noKD"],
@@ -81,13 +88,21 @@ class TriadicExperimentTests(unittest.TestCase):
             config_path = root / "config.json"
             config_path.write_text(json.dumps(config), encoding="utf-8")
             output = root / "run"
-            rows = run(manifest_path, config_path, output)
+            rows = run(
+                manifest_path, config_path, output,
+                init_06b_checkpoint=init_checkpoint,
+            )
             self.assertEqual({row["arm"] for row in rows},
                              {"I", "A", "J", "J_cross", "J_noKD"})
             self.assertTrue((output / "results.csv").is_file())
             provenance = json.loads((output / "provenance.json").read_text())
             self.assertEqual(provenance["status"], "complete_development_only")
             self.assertFalse(provenance["official_test_opened"])
+            self.assertTrue(provenance["initialization"]["loaded"])
+            self.assertEqual(
+                provenance["initialization"]["checkpoint_sha256"],
+                hashlib.sha256(init_checkpoint.read_bytes()).hexdigest(),
+            )
             for arm in config["arms"]:
                 self.assertTrue((output / f"sub-01_seed0_{arm}_best.pt").is_file())
 
