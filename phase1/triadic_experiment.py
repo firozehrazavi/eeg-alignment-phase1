@@ -250,7 +250,13 @@ def run(manifest_path, config_path, output, init_06b_checkpoint=None):
             "tune_concepts": sorted(set(concepts[i] for i in tune)),
             "holdout_concepts": sorted(set(concepts[i] for i in hold)),
             "dimensions": dimensions,
-            "normalization_fit_partition": "fit_concepts_only",
+            "normalization_fit_partition": "fit_concepts_only_after_upstream_transform",
+            "upstream_eeg_normalization": manifest.get("eeg_normalization"),
+            "upstream_eeg_preprocessing_provenance": manifest.get("preprocessing_provenance"),
+            "upstream_normalization_is_transductive_within_training_split": (
+                manifest.get("eeg_normalization")
+                == "historical_train_z16_global_train_channel_time"
+            ),
             "eeg_channels": list(POST17),
             "eeg_channel_indices_in_63ch_cache": list(POST17_INDICES),
             "visual_route": [20, 24, 28, 32, 36],
