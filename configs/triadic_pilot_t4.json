@@ -34,5 +34,6 @@
   "lambda_kd": 0.1,
   "grad_clip": 1,
   "torch_threads": 4,
-  "require_t4": true
+  "require_t4": true,
+  "require_06b_init": true
 }
