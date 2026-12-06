@@ -11,6 +11,7 @@ from torch import nn
 import torch.nn.functional as F
 
 from .models import Aligner, EMB
+from .triadic_model import symmetric_identity_nce
 
 
 def _matrix(x, width, name):
@@ -40,6 +41,7 @@ class RoutedTriadicAligner(nn.Module):
         self.n_in, self.dims, self.text_dim = n_in, list(dims), text_dim
         self.heads, self.head_dim = heads, head_dim
         self.width = heads * head_dim
+        self.rank = self.width
         self.temperature, self.gamma = float(temperature), float(gamma)
         self.backbone = Aligner(n_in, self.dims, init_logits)
         self.proj_eeg = nn.Linear(EMB, self.width, bias=False)
@@ -98,6 +100,67 @@ class RoutedTriadicAligner(nn.Module):
         a = F.normalize(self.proj_eeg(ze.float()).view(len(ze), self.heads, self.head_dim), dim=-1)
         c = F.normalize(self.proj_text(text.detach().float()).view(len(text), self.heads, self.head_dim), dim=-1)
         return self._scale() * torch.einsum("bhr,nhr->bhn", a, c).mean(dim=1)
+
+    def representations(self, ze, zi, text):
+        """Pooled normalized representations for diagnostics only."""
+        a, b, c = self._represent(ze, zi, text)
+        return (F.normalize(a.flatten(1), dim=-1),
+                F.normalize(b.flatten(1), dim=-1),
+                F.normalize(c.flatten(1), dim=-1))
+
+    @staticmethod
+    def _collapse_duplicate_mass(probabilities, caption_ids):
+        if caption_ids is None:
+            return probabilities
+        if len(caption_ids) != probabilities.shape[1]:
+            raise ValueError("Caption IDs must match candidate rows")
+        groups = {}
+        for j, caption_id in enumerate(caption_ids):
+            groups.setdefault(caption_id, []).append(j)
+        result = probabilities.clone()
+        for positions in groups.values():
+            if len(positions) > 1:
+                result[:, positions] = result[:, positions].sum(1, keepdim=True) / len(positions)
+        return result
+
+    def loss_terms(self, ze, zi, text, image_ids, caption_ids,
+                   lambda_et=0.1, lambda_teacher=0.1, lambda_kd=0.1,
+                   interaction_index=None, use_teacher=True, use_kd=True):
+        weights = (lambda_et, lambda_teacher, lambda_kd)
+        if any(not math.isfinite(w) or w < 0 for w in weights):
+            raise ValueError("Loss weights must be finite and nonnegative")
+        if len(image_ids) != len(ze) or len(caption_ids) != len(ze):
+            raise ValueError("Training identities must align with EEG rows")
+        if len(zi) != len(image_ids) or len(text) != len(caption_ids):
+            raise ValueError("Candidate features and identities must align")
+        image_logits = self.image_scores(ze, zi)
+        student_logits = self.student_scores(ze, text)
+        image_loss = symmetric_identity_nce(image_logits, image_ids, image_ids)
+        student_loss = symmetric_identity_nce(student_logits, caption_ids, caption_ids)
+        zero = image_loss.new_zeros(())
+        teacher_loss, kd_loss, teacher_logits = zero, zero, None
+        if use_teacher or use_kd:
+            teacher_logits = self.teacher_scores(ze, zi, text, interaction_index)
+            if use_teacher:
+                teacher_loss = symmetric_identity_nce(teacher_logits, caption_ids, caption_ids)
+            if use_kd:
+                target = F.softmax(teacher_logits.detach() / self.temperature, dim=1)
+                target = self._collapse_duplicate_mass(target, caption_ids)
+                kd_loss = F.kl_div(
+                    F.log_softmax(student_logits / self.temperature, dim=1),
+                    target, reduction="batchmean"
+                ) * self.temperature ** 2
+        total = image_loss + lambda_et * student_loss
+        if use_teacher:
+            total = total + lambda_teacher * teacher_loss
+        if use_kd:
+            total = total + lambda_kd * kd_loss
+        if not torch.isfinite(total):
+            raise ValueError("Nonfinite routed triadic objective")
+        return {"total": total, "image": image_loss, "student": student_loss,
+                "teacher": teacher_loss, "distill": kd_loss,
+                "image_logits": image_logits, "student_logits": student_logits,
+                "teacher_logits": teacher_logits}
 
     def teacher_scores(self, ze, zi, text, interaction_index=None):
         a, b, c = self._represent(ze, zi, text)
