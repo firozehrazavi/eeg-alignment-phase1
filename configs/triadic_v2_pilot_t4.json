@@ -1,0 +1,41 @@
+{
+  "setting": "within_subject",
+  "subjects": [
+    "sub-01"
+  ],
+  "seeds": [
+    0
+  ],
+  "arms": [
+    "I",
+    "A",
+    "J",
+    "J_cross",
+    "J_noKD"
+  ],
+  "epochs": 2,
+  "batch": 256,
+  "lr": 0.0001,
+  "weight_decay": 0.0001,
+  "device": "cuda",
+  "max_seconds": 5400,
+  "split_seed": 20261117,
+  "temperature": 2,
+  "init_logits": [
+    -2,
+    -1,
+    0,
+    -1,
+    -2
+  ],
+  "lambda_et": 0.1,
+  "lambda_teacher": 0.1,
+  "lambda_kd": 0.1,
+  "grad_clip": 1,
+  "torch_threads": 4,
+  "require_t4": true,
+  "require_06b_init": true,
+  "architecture": "routed_triadic_v2",
+  "heads": 4,
+  "head_dim": 16
+}
