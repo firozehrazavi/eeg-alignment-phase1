@@ -4,6 +4,10 @@ PhD project by Firouzeh Razavi. Supervisors: Dr. Leila Safari and Dr. Mohsen Afs
 
 The goal is to find which image a person was looking at, using only their EEG. We test on THINGS-EEG2 with 10 subjects. For each test EEG the model has to pick the right image out of 200, so random guessing gives 0.5%. All numbers below are Top-1 accuracy.
 
+## Current research status (7 Dec 2026)
+
+The active research direction is joint EEG–Image–Text learning on THINGS-EEG2 with direct EEG-to-concept-text retrieval at inference (no image gallery). The current work is focused on validating the RPA protocol, data/identity alignment, patch features, and strict 06b checkpoint compatibility before any bounded GPU experiment. The historical 06b baseline remains the reference; no tri-modal improvement or SOTA result is claimed yet. See [the dated research status and validation gates](docs/RESEARCH_STATUS_2026-12-07.md).
+
 ## Baseline
 
 I rebuilt the baseline following the 2026 papers. The image side uses features from the middle layers of InternViT-6B, which stays frozen. The EEG side is a small MLP that is trained to match these features with a contrastive loss.
