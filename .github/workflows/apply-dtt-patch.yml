@@ -1,0 +1,25 @@
+name: Apply DTT source patch
+on:
+  push:
+    branches: [research/triadic-v2]
+    paths: [dtt_core.tar.gz]
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: research/triadic-v2
+      - name: Apply DTT source archive
+        run: |
+          tar -xzf dtt_core.tar.gz -C .
+          rm dtt_core.tar.gz
+      - name: Commit and push extracted source
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "fix: compact DTT architecture and image-free inference tests"
+          git push origin HEAD:research/triadic-v2
