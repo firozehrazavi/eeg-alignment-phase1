@@ -28,4 +28,4 @@ Use the existing concept-disjoint fit/tune/locked-development split and the same
 
 ## Claims not yet established
 
-This module is a research hypothesis, not a measured improvement. No accuracy, SOTA, statistical significance, or generalization claim is made until the code is executed on the real THINGS-EEG2 training partition. The current module is not yet wired into the production experiment runner.
+This module is a research hypothesis, not a measured improvement. No accuracy, SOTA, statistical significance, or generalization claim is made until the code is executed on the real THINGS-EEG2 training partition. The v2 scorer is wired into `phase1/triadic_experiment.py` and `phase1/triadic_inference.py`. Select it with `architecture: routed_triadic_v2` in `configs/triadic_v2_pilot_t4.json`. The configuration is a bounded within-subject feasibility pilot, not an SOTA benchmark.
