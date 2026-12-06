@@ -11,6 +11,7 @@ import torch
 
 from .historical_06b import POST17, POST17_INDICES
 from .triadic_model import TriadicAligner
+from .triadic_v2 import RoutedTriadicAligner
 
 
 def _load_float_array(path, ndim, name):
@@ -56,7 +57,11 @@ def run(checkpoint, eeg_queries, text_gallery, output, device="cpu", batch=256):
     if saved.get("official_test_opened") is not False:
         raise ValueError("Checkpoint provenance does not explicitly declare test unopened")
     dimensions = saved["model_dimensions"]
-    model = TriadicAligner(
+    architecture = saved.get("architecture", "triadic_v1")
+    if architecture not in {"triadic_v1", "routed_triadic_v2"}:
+        raise ValueError("Unsupported checkpoint architecture: " + str(architecture))
+    ModelClass = RoutedTriadicAligner if architecture == "routed_triadic_v2" else TriadicAligner
+    model = ModelClass(
         **dimensions,
         gamma=float(saved["gamma"]),
         temperature=float(saved["temperature"]),

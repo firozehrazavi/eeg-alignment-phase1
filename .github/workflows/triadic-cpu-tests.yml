@@ -4,14 +4,18 @@ on:
   push:
     branches:
       - research/triadic-aligner-v1
+      - research/triadic-v2
     paths:
       - "phase1/triadic_model.py"
+      - "phase1/triadic_v2.py"
       - "phase1/triadic_experiment.py"
       - "phase1/triadic_inference.py"
       - "phase1/joint_data.py"
       - "phase1/core.py"
       - "phase1/models.py"
       - "tests/test_triadic_model.py"
+      - "tests/test_triadic_experiment.py"
+      - "tests/test_triadic_v2.py"
       - ".github/workflows/triadic-cpu-tests.yml"
   workflow_dispatch:
 
@@ -23,7 +27,7 @@ jobs:
       - name: Checkout branch
         uses: actions/checkout@v4
         with:
-          ref: research/triadic-aligner-v1
+          ref: ${{ github.ref }}
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
