@@ -85,13 +85,13 @@ class RoutedTriadicAligner(nn.Module):
         c = F.normalize(self.proj_text(text.detach().float()).view(len(text), self.heads, self.head_dim), dim=-1)
         return a, b, c
 
-    def _scale(self):
+    def scale(self):
         return self.backbone.scale()
 
     def image_scores(self, ze, zi):
         a = F.normalize(self.proj_eeg(ze.float()).view(len(ze), self.heads, self.head_dim), dim=-1)
         b = F.normalize(self.proj_image(zi.float()).view(len(zi), self.heads, self.head_dim), dim=-1)
-        return self._scale() * torch.einsum("bhr,nhr->bhn", a, b).mean(dim=1)
+        return self.scale() * torch.einsum("bhr,nhr->bhn", a, b).mean(dim=1)
 
     def student_scores(self, ze, text):
         """Image-free EEG-to-caption scores."""
@@ -99,7 +99,7 @@ class RoutedTriadicAligner(nn.Module):
         _matrix(text, self.text_dim, "text features")
         a = F.normalize(self.proj_eeg(ze.float()).view(len(ze), self.heads, self.head_dim), dim=-1)
         c = F.normalize(self.proj_text(text.detach().float()).view(len(text), self.heads, self.head_dim), dim=-1)
-        return self._scale() * torch.einsum("bhr,nhr->bhn", a, c).mean(dim=1)
+        return self.scale() * torch.einsum("bhr,nhr->bhn", a, c).mean(dim=1)
 
     def representations(self, ze, zi, text):
         """Pooled normalized representations for diagnostics only."""
@@ -183,4 +183,4 @@ class RoutedTriadicAligner(nn.Module):
         third_order = torch.einsum("bhr,nhr->bhn", a * b_interaction, c)
         third_order = (gates.unsqueeze(-1) * third_order).sum(dim=1)
         logits = eeg_text + image_text + self.gamma * math.sqrt(self.head_dim) * third_order
-        return self._scale() * logits
+        return self.scale() * logits
