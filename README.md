@@ -4,6 +4,14 @@ PhD project by Firouzeh Razavi. Supervisors: Dr. Leila Safari and Dr. Mohsen Afs
 
 The goal is to find which image a person was looking at, using only their EEG. We test on THINGS-EEG2 with 10 subjects. For each test EEG the model has to pick the right image out of 200, so random guessing gives 0.5%. All numbers below are Top-1 accuracy.
 
+## Latest research development (7 Dec 2026)
+
+The latest architecture review covered four candidate lines — **DTT, PTTT, CMTA v3, and Triadic v2** — with Triadic v2 selected for continued code-level validation. The historical 06b InternViT-6B system remains the baseline. The new implementation and experiments are kept on a separate research branch; **this update does not merge that branch into main**.
+
+Read the [research development update](docs/RESEARCH_DEVELOPMENT_UPDATE_2026-12-07.md) for the architecture review, implementation status, direct EEG-to-text objective, validation gates, and links to the current code.
+
+**Current implementation:** [research/triadic-v2 branch](https://github.com/firozehrazavi/eeg-alignment-phase1/tree/research/triadic-v2).
+
 ## Baseline
 
 I rebuilt the baseline following the 2026 papers. The image side uses features from the middle layers of InternViT-6B, which stays frozen. The EEG side is a small MLP that is trained to match these features with a contrastive loss.
