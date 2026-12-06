@@ -4,6 +4,12 @@ PhD project by Firouzeh Razavi. Supervisors: Dr. Leila Safari and Dr. Mohsen Afs
 
 The goal is to find which image a person was looking at, using only their EEG. We test on THINGS-EEG2 with 10 subjects. For each test EEG the model has to pick the right image out of 200, so random guessing gives 0.5%. All numbers below are Top-1 accuracy.
 
+## Research development timeline (Nov–Dec 2026)
+
+The repository now includes a dated record of the development work after the 06b baseline: November training/evaluation notebooks and CPU diagnostics, the real-data THINGS-EEG2 development pilot and A/B/C/D CPU evidence, the independent 06b audit, tri-modal aligner development, 06b checkpoint integration, and the Triadic v2 implementation and CPU integration tests.
+
+See the [full research development timeline](docs/RESEARCH_DEVELOPMENT_TIMELINE_NOV_DEC_2026.md). It distinguishes implementation and CPU validation evidence from the still-pending matched GPU comparison of the four architecture candidates. No experimental branch has been merged into main.
+
 ## Latest research development (7 Dec 2026)
 
 The latest architecture review covered four candidate lines — **DTT, PTTT, CMTA v3, and Triadic v2** — with Triadic v2 selected for continued code-level validation. The historical 06b InternViT-6B system remains the baseline. The new implementation and experiments are kept on a separate research branch; **this update does not merge that branch into main**.
