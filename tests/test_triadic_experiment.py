@@ -124,6 +124,40 @@ class TriadicExperimentTests(unittest.TestCase):
                 self.assertEqual(archive["scores"].shape, (2, 5))
                 self.assertEqual(str(archive["modality"]), "image_free_eeg_to_caption")
 
+            # Exercise the complete routed-v2 training, checkpoint, and
+            # image-free inference path on the same deterministic CPU fixture.
+            config_v2 = dict(config)
+            config_v2.update({
+                "architecture": "routed_triadic_v2",
+                "heads": 2,
+                "head_dim": 2,
+            })
+            config_v2.pop("rank", None)
+            config_v2_path = root / "config-v2.json"
+            config_v2_path.write_text(json.dumps(config_v2), encoding="utf-8")
+            output_v2 = root / "run-v2"
+            rows_v2 = run(
+                manifest_path, config_v2_path, output_v2,
+                init_06b_checkpoint=init_checkpoint,
+            )
+            self.assertEqual({row["arm"] for row in rows_v2},
+                             {"I", "A", "J", "J_cross", "J_noKD"})
+            provenance_v2 = json.loads((output_v2 / "provenance.json").read_text())
+            self.assertEqual(provenance_v2["status"], "complete_development_only")
+            self.assertTrue(provenance_v2["initialization"]["loaded"])
+            v2_inference = run_image_free_inference(
+                output_v2 / "sub-01_seed0_J_best.pt",
+                query_path,
+                gallery_path,
+                output_v2 / "image-free-scores.npz",
+                device="cpu",
+                batch=1,
+            )
+            self.assertFalse(v2_inference["image_features_loaded"])
+            self.assertFalse(v2_inference["image_gallery_required"])
+            with np.load(output_v2 / "image-free-scores.npz", allow_pickle=False) as archive:
+                self.assertEqual(archive["scores"].shape, (2, 5))
+
 
 if __name__ == "__main__":
     unittest.main()
