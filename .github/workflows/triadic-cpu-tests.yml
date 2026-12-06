@@ -14,6 +14,7 @@ on:
       - "phase1/core.py"
       - "phase1/models.py"
       - "tests/test_triadic_model.py"
+      - "tests/test_triadic_experiment.py"
       - "tests/test_triadic_v2.py"
       - ".github/workflows/triadic-cpu-tests.yml"
   workflow_dispatch:
