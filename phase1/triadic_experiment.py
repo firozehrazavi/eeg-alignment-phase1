@@ -21,6 +21,7 @@ import torch
 from .core import Standardizer, retrieval_metrics
 from .joint_data import load_training, split_three, derangement, digest
 from .triadic_model import TriadicAligner
+from .triadic_v2 import RoutedTriadicAligner
 from .historical_06b import POST17, POST17_INDICES
 
 
@@ -139,6 +140,10 @@ def write_json(value, path):
 
 def run(manifest_path, config_path, output, init_06b_checkpoint=None):
     cfg = json.loads(Path(config_path).read_text(encoding="utf-8"))
+    architecture = cfg.get("architecture", "triadic_v1")
+    if architecture not in {"triadic_v1", "routed_triadic_v2"}:
+        raise ValueError("Unknown triadic architecture: " + str(architecture))
+    ModelClass = RoutedTriadicAligner if architecture == "routed_triadic_v2" else TriadicAligner
     required = {
         "subjects", "seeds", "epochs", "batch", "lr", "weight_decay",
         "device", "max_seconds",
@@ -183,7 +188,7 @@ def run(manifest_path, config_path, output, init_06b_checkpoint=None):
     subject = cfg["subjects"][0]
     started = time.monotonic()
     code_paths = [
-        "triadic_model.py", "triadic_experiment.py", "triadic_inference.py",
+        "triadic_model.py", "triadic_v2.py", "triadic_experiment.py", "triadic_inference.py",
         "models.py", "historical_06b.py", "joint_data.py", "core.py",
     ]
     code_hashes = {
@@ -237,9 +242,13 @@ def run(manifest_path, config_path, output, init_06b_checkpoint=None):
             "n_in": int(eeg[0].numel()),
             "dims": [int(x.shape[1]) for x in visual],
             "text_dim": int(text_features.shape[1]),
-            "rank": int(cfg.get("rank", 64)),
             "init_logits": cfg.get("init_logits", [-2.0, -1.0, 0.0, -1.0, -2.0]),
         }
+        if architecture == "routed_triadic_v2":
+            dimensions.update({"heads": int(cfg.get("heads", 4)),
+                               "head_dim": int(cfg.get("head_dim", 16))})
+        else:
+            dimensions["rank"] = int(cfg.get("rank", 64))
         provenance.update({
             "status": "training",
             "input_sha256": input_hashes,
@@ -267,7 +276,7 @@ def run(manifest_path, config_path, output, init_06b_checkpoint=None):
         fit_concepts = [concepts[i] for i in fit]
         for seed in cfg["seeds"]:
             seed_all(int(seed))
-            initial = TriadicAligner(
+            initial = ModelClass(
                 **dimensions,
                 gamma=1.0,
                 temperature=float(cfg.get("temperature", 2.0)),
@@ -416,6 +425,7 @@ def run(manifest_path, config_path, output, init_06b_checkpoint=None):
                 )
                 checkpoint = {
                     "model": best_state,
+                    "architecture": architecture,
                     "model_dimensions": dimensions,
                     "gamma": float(model.gamma),
                     "temperature": float(model.temperature),
