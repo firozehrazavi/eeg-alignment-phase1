@@ -30,7 +30,8 @@ class RoutedTriadicAligner(nn.Module):
     is trained alongside the teacher and can be used without image features.
     """
     def __init__(self, n_in, dims, text_dim, heads=4, head_dim=16,
-                 init_logits=None, temperature=2.0, gamma=1.0):
+                 init_logits=None, temperature=2.0, gamma=1.0,
+                 image_space="projected"):
         super().__init__()
         if heads < 1 or head_dim < 1 or text_dim < 1 or n_in < 1:
             raise ValueError("All model dimensions must be positive")
@@ -38,12 +39,17 @@ class RoutedTriadicAligner(nn.Module):
             raise ValueError("temperature must be positive and finite")
         if not math.isfinite(gamma) or gamma < 0:
             raise ValueError("gamma must be nonnegative and finite")
+        if image_space not in {"projected", "backbone"}:
+            raise ValueError("image_space must be 'projected' or 'backbone'")
         self.n_in, self.dims, self.text_dim = n_in, list(dims), text_dim
         self.heads, self.head_dim = heads, head_dim
         self.width = heads * head_dim
         self.rank = self.width
         self.temperature, self.gamma = float(temperature), float(gamma)
+        self.image_space = image_space
         self.backbone = Aligner(n_in, self.dims, init_logits)
+        if image_space == "backbone":
+            self.text_log_scale = nn.Parameter(torch.tensor(math.log(1 / 0.07)))
         self.proj_eeg = nn.Linear(EMB, self.width, bias=False)
         self.proj_image = nn.Linear(EMB, self.width, bias=False)
         self.proj_text = nn.Linear(text_dim, self.width, bias=False)
@@ -88,18 +94,36 @@ class RoutedTriadicAligner(nn.Module):
     def scale(self):
         return self.backbone.scale()
 
+    def text_scale(self):
+        """Text logits keep the 06b scale unless the image route is the 06b space."""
+        if self.image_space == "backbone":
+            return self.text_log_scale.exp().clamp(max=100)
+        return self.backbone.scale()
+
     def image_scores(self, ze, zi):
+        if self.image_space == "backbone":
+            _matrix(ze, EMB, "EEG embedding")
+            _matrix(zi, EMB, "image embedding")
+            return self.scale() * (F.normalize(ze.float(), dim=-1)
+                                   @ F.normalize(zi.float(), dim=-1).T)
         a = F.normalize(self.proj_eeg(ze.float()).view(len(ze), self.heads, self.head_dim), dim=-1)
         b = F.normalize(self.proj_image(zi.float()).view(len(zi), self.heads, self.head_dim), dim=-1)
         return self.scale() * torch.einsum("bhr,nhr->bhn", a, b).mean(dim=1)
 
-    def student_scores(self, ze, text):
-        """Image-free EEG-to-caption scores."""
+    def student_query(self, ze):
+        """Unit EEG query; its dot product with text_keys is the mean head cosine."""
         _matrix(ze, EMB, "EEG embedding")
-        _matrix(text, self.text_dim, "text features")
         a = F.normalize(self.proj_eeg(ze.float()).view(len(ze), self.heads, self.head_dim), dim=-1)
+        return a.flatten(1) / math.sqrt(self.heads)
+
+    def text_keys(self, text):
+        _matrix(text, self.text_dim, "text features")
         c = F.normalize(self.proj_text(text.detach().float()).view(len(text), self.heads, self.head_dim), dim=-1)
-        return self.scale() * torch.einsum("bhr,nhr->bhn", a, c).mean(dim=1)
+        return c.flatten(1) / math.sqrt(self.heads)
+
+    def student_scores(self, ze, text):
+        """Image-free EEG-to-text scores; no image representation is accepted."""
+        return self.text_scale() * (self.student_query(ze) @ self.text_keys(text).T)
 
     def representations(self, ze, zi, text):
         """Pooled normalized representations for diagnostics only."""
@@ -162,7 +186,8 @@ class RoutedTriadicAligner(nn.Module):
                 "image_logits": image_logits, "student_logits": student_logits,
                 "teacher_logits": teacher_logits}
 
-    def teacher_scores(self, ze, zi, text, interaction_index=None):
+    def teacher_components(self, ze, zi, text, interaction_index=None):
+        """Unscaled EEG-text, image-text and routed third-order teacher terms."""
         a, b, c = self._represent(ze, zi, text)
         b_interaction = b
         if interaction_index is not None:
@@ -182,5 +207,14 @@ class RoutedTriadicAligner(nn.Module):
         image_text = torch.einsum("bhr,nhr->bhn", b, c).mean(dim=1)
         third_order = torch.einsum("bhr,nhr->bhn", a * b_interaction, c)
         third_order = (gates.unsqueeze(-1) * third_order).sum(dim=1)
-        logits = eeg_text + image_text + self.gamma * math.sqrt(self.head_dim) * third_order
-        return self.scale() * logits
+        return {
+            "eeg_text": eeg_text,
+            "image_text": image_text,
+            "third_order": math.sqrt(self.head_dim) * third_order,
+            "gates": gates,
+        }
+
+    def teacher_scores(self, ze, zi, text, interaction_index=None):
+        parts = self.teacher_components(ze, zi, text, interaction_index)
+        logits = parts["eeg_text"] + parts["image_text"] + self.gamma * parts["third_order"]
+        return self.text_scale() * logits
