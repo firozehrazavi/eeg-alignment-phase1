@@ -1,0 +1,9 @@
+# 06b recovery — 2026-12-13
+
+User-reported Colab results, sub-01, 200-way image retrieval (row correspondence not independently verified): A 73.5/93.5; V2-A 68/90; V2-J 68.5/92; Frozen-J backbone 62.5/88.5, triadic 72/95, fusion 62.5/88.5 (tune alpha=1). Restored 06b 80.5/96.5 Top-1/5. Historical training validation 27.811366%. Historical reported 78.83% and RPA 95.4% are not yet protocol-matched.
+
+Source inspection at 2fba0da5668d12939b71029434b0f68a050c5173: historical_06b.py uses POST17 EEG without additional standardization and visual normalization using full training mean and sample std + 1e-4. Recovery uses saved run.json target_mean/target_std and strict checkpoint loading. Previous triadic runner applied different normalization. Recovery checkpoint: eeg_results/v6b_checkpointed_phase1/sub01_seed0_routec/baseline/within_route_c_sub-01_s0_best.pt.
+
+Frozen-J artifact: eeg_results/triadic_frozen_J_1797171456; epoch 13, locked development image 28.1818/56.2424, direct caption 1.7576/6.1212, MRR .0495196. No image gallery required for direct caption scoring; official test caption evaluation not established.
+
+Next experiment (proposed, not run): preserve historical preprocessing and frozen weights, verify embedding parity and unchanged backbone scores, train existing A/J heads with identical settings and compare on development only. Historical backbone has seen official training concepts, so internal concept holdout is not fully unseen to it. Select residual weight only on tune, evaluate locked holdout; alpha=1 means no residual benefit. Do not claim SOTA or tune on official test. Subsequent test results exploratory; independent confirmation and protocol alignment required. Stop if parity fails or joint head has no development benefit. No checkpoint or training code changed by this documentation commit.
