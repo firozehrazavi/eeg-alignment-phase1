@@ -1,6 +1,6 @@
 # S01 recovery and EEG repeat experiment · 16 December 2026
 
-[Open the single notebook at the verified revision](https://colab.research.google.com/github/firozehrazavi/eeg-alignment-phase1/blob/34ea46641e5235cb9e320cf1841f6c4e732e2a8b/notebooks/THINGS_EEG2_Raw_Alignment.ipynb)
+[Open the single notebook at the verified revision](https://colab.research.google.com/github/firozehrazavi/eeg-alignment-phase1/blob/40bea1b9b5751edbe1ad335eccc253288871ccbb/notebooks/THINGS_EEG2_Raw_Alignment.ipynb)
 
 The default mode is read-only for all sources and trains zero epochs. Run all cells with Drive mounted. The private run lives directly under MyDrive, next to eeg_results. The backup can instead be supplied through ARCHIVE. The loader accepts the original 60 files only and checks every hash. Do not substitute the first-pass manifest. For independent evaluation use `verify_joint`. The two GPU options are opt-in, stop on an epoch boundary and resume from their own directories. Neither runs the previous eight-arm schedule.
 
@@ -33,3 +33,32 @@ The retained score includes a fixed EI+V8 contribution. Caption scores allow exa
 The result failed the fixed gates. MRR versus pairwise changed by +.003633 with a 95% paired interval of [-.000158, .007516]. The blind control was higher. Joint native image Top-1 was 2.3030 points below text removal, interval [-3.6970, -.9091]. There was no significant three-modal advantage. Stop scaling this setting. The independent legacy H14 log check reproduces 15.45% versus 14.15% caption Top-1 across ten subjects under the historical 200-way protocol. Neither number is comparable to these larger in-concept galleries.
 
 Private additions are under MyDrive/S01_EI_V8_H14_20261216. Keep S01_controls_cpu.zip and S01_FIT_14890_trial_contrasts.pt private. Their digests and the original file inventory are embedded in the notebook. No raw recordings or checkpoints were published.
+
+## Final refinement and decision
+
+The first intervention left a clean EEG bypass in the two visual encoders. The follow-up applies the same signed change to the raw stream and the concatenated repeat embeddings before normalization. On FIT the resulting mean RMS displacement of the protected margins was 1.16e-8 in FP32 versus .0724 with shuffled images. This numerical property does not imply an improvement in retrieval. The shared clean baseline was verified by digest and reused unchanged. Only six changed runs were trained, each for 12 epochs. The refinement used development feedback and is exploratory.
+
+| Arm | Native image Top-1 % | Retained image Top-1 % | Caption Top-1 % | Caption MRR |
+|---|---:|---:|---:|---:|
+| Pairwise | 49.76 | 53.94 | 3.09 | .077081 |
+| Joint | 50.36 | 53.82 | 3.03 | .081555 |
+| Shuffle image | 50.30 | 54.12 | 2.91 | .080186 |
+| Shuffle text | 50.61 | 54.18 | 3.15 | .079915 |
+| Blind trial direction | 50.61 | 53.70 | 3.21 | .083298 |
+| Random side | 50.67 | 54.30 | 3.15 | .082066 |
+| Remove text | 52.85 | 53.94 | — | — |
+
+Each shuffle affects only one conditioning argument within the ten exemplars of the same concept. Original pairwise labels stay intact. The blind control uses caption-based view choice and a random centered direction independent of the image. It retains the standard image loss. All image queries above use EEG only and compare against an image gallery. Caption retrieval has a separate image-free path.
+
+- The joint caption MRR gain against the clean pair was +.004474. Its unadjusted paired 95% interval was [.000677, .008287]. With five prespecified caption contrasts the simultaneous interval was [-.000554, .009668]. Against the blind control the point difference was -.001743. For the joint model the exact-row caption Top-1 was 2.8182%, with 3.0303% when identical captions count as correct.
+- Native visual Top-1 versus no text changed by -2.485 points, simultaneous interval [-4.364, -.545]. The retained score changed by -.121 points, simultaneous interval [-1.030, .848]. The lower bound missed the predeclared -1 point margin. The retained score depends on historical pairwise anchors.
+- All 1,650 caption ranks matched in a separate process with no images. The new caption_only mode was also tested in a directory containing only EEG, H14 text, an ordered caption list and stripped EEG/text weights. The first fixed query placed the reference at rank 12 of 820.
+- Stop this mechanism. No official test opening, cross-subject launch, SOTA claim, or score-based selection of a control. Preservation of trial-level visual margins did not establish a specific semantic effect. The general benefit of noise augmentation remains a competing explanation.
+
+Run identifier `f2b693f970bcd351b1dc6a9e3ffc455453e386232ebfe45912920bda4880a58b`. The revised private checkpoint archive is S01_full_stream_cpu.zip. Independent caption queries require H14_caption.pt and H14_TUNE820.json. Training also uses trial_EI_FIT.pt and trial_V8_FIT.pt. The notebook keeps CPU replay separate from optional GPU replication. Switching hardware or framework version can change exact floating-point ranks.
+
+## Protocol references
+
+- [HiFuse, Table S8](https://arxiv.org/abs/2612.12650) uses 200 test items and up to 80 repetitions. Its full model reports 97.3% within and 39.5% inter. The intermediate-only entry reports 97.9% and 35.6%. The [official code](https://github.com/feroooooo/HiFuse) provides distinct within/held-out configurations.
+- [Cross-Subject Visual Brain Decoding, Table 2](https://arxiv.org/abs/2612.19514) distinguishes 41.5% source initialization from 73.8% after transductive access to an unlabeled test session and fixed gallery.
+- [MindAlign](https://arxiv.org/abs/2605.24523) reports 54.1% within-subject image retrieval and 11.8% in the text-weight study. Its [implementation](https://github.com/zexuan411/eeg_image_decoding) uses distinct text targets and a 200-candidate gallery. [BrainCARVE](https://arxiv.org/abs/2612.03320) reports 73.75% cross-brain-modality EEG image retrieval in its protocol. Those endpoints do not establish a matched benchmark for this intervention.
